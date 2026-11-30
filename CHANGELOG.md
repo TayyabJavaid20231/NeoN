@@ -11,6 +11,7 @@
 - Bump Kokkos to 5.3.0 [#658](https://github.com/exasim-project/NeoN/pull/658)
 - Publish nightly `neon-pde` conda packages of develop to the prefix.dev `exasim-project/nightlies` channel when develop changed [#735](https://github.com/exasim-project/NeoN/pull/735)
 - Add Open MPI flavours of the `neon-pde` conda package, built with GCC and with clang, for downstream MPI codes such as NeoFOAM [#736](https://github.com/exasim-project/NeoN/pull/736)
+- Python bindings: add `Dictionary.isDict(key)`, `Dictionary.type_name(key)` and `TokenList.type_name(idx)`, which name the stored type (`"int"`, `"double"`, `"string"`, `"bool"`, `"Vec3"`, `"TokenList"`, `"Dictionary"`); a wrong-typed `get_*` raises `TypeError`, a missing key `KeyError` and a token index out of range `IndexError`, without writing to stderr. Add `TokenList::isType<T>(idx)`, and `Dictionary::keys()` returns the keys in insertion order
 ## Fixes
 - Build the `neon-pde` conda packages without conda-forge's `-fvisibility-inlines-hidden`, which gave every library linking libNeoN its own runtime-selection tables, so downstream codes did not see NeoN's boundary conditions and operators
 - Build the CUDA code of Ginkgo and Umpire for the architectures Kokkos targets, unless `CMAKE_CUDA_ARCHITECTURES` is set: Umpire enabled the CUDA language first, so `CMAKE_CUDA_ARCHITECTURES` defaulted to the nvcc default (sm_52) and Ginkgo and Umpire were built for sm_52 only (e.g. instead of sm_90 on H200) [#738](https://github.com/exasim-project/NeoN/pull/738)
