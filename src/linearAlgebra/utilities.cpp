@@ -6,6 +6,7 @@
 #include "NeoN/core/parallelAlgorithms.hpp"
 #include "NeoN/core/containerFreeFunctions.hpp"
 #include "NeoN/linearAlgebra/utilities.hpp"
+#include "NeoN/ad/vec3.hpp"
 
 
 namespace NeoN::la
@@ -46,11 +47,12 @@ Vector<localIdx> unpackColIdx(
     return out;
 }
 
-Vector<scalar> unpackVecValues(const Vector<Vec3>& in)
+template<typename T>
+Vector<T> unpackVecValues(const Vector<Vec3T<T>>& in)
 {
     const auto exec = in.exec();
     const auto inV = in.view();
-    auto out = Vector<scalar> {exec, 3 * in.size()};
+    auto out = Vector<T> {exec, 3 * in.size()};
     auto outV = out.view();
 
     NeoN::parallelFor(
@@ -68,13 +70,14 @@ Vector<scalar> unpackVecValues(const Vector<Vec3>& in)
     return out;
 }
 
-Vector<scalar> unpackMtxValues(
-    const Vector<Vec3>& in, const Vector<localIdx>& rowOffs, const Vector<localIdx>& newRowOffs
+template<typename T>
+Vector<T> unpackMtxValues(
+    const Vector<Vec3T<T>>& in, const Vector<localIdx>& rowOffs, const Vector<localIdx>& newRowOffs
 )
 {
     const auto exec = in.exec();
     const auto inV = in.view();
-    auto out = Vector<scalar> {exec, 3 * in.size()};
+    auto out = Vector<T> {exec, 3 * in.size()};
     auto outV = out.view();
     auto rowV = rowOffs.view();
     auto newRowV = newRowOffs.view();
@@ -128,7 +131,8 @@ Vector<localIdx> unpackRowOffs(const Vector<localIdx>& in)
 }
 
 
-void packVecValues(const Vector<scalar>& in, Vector<Vec3>& out)
+template<typename T>
+void packVecValues(const Vector<T>& in, Vector<Vec3T<T>>& out)
 {
     const auto exec = in.exec();
     const auto inV = in.view();
@@ -146,6 +150,16 @@ void packVecValues(const Vector<scalar>& in, Vector<Vec3>& out)
         "computePackedVecValues"
     );
 }
+
+Vector<scalar> unpackVecValues(const Vector<Vec3>& in) { return unpackVecValues<scalar>(in); }
+void packVecValues(const Vector<scalar>& in, Vector<Vec3>& out) { packVecValues<scalar>(in, out); }
+Vector<scalar> unpackMtxValues(const Vector<Vec3>& in, const Vector<localIdx>& rows, const Vector<localIdx>& unpackedRows)
+{
+    return unpackMtxValues<scalar>(in, rows, unpackedRows);
+}
+template Vector<ad::Scalar> unpackVecValues(const Vector<ad::Vec3>&);
+template void packVecValues(const Vector<ad::Scalar>&, Vector<ad::Vec3>&);
+template Vector<ad::Scalar> unpackMtxValues(const Vector<ad::Vec3>&, const Vector<localIdx>&, const Vector<localIdx>&);
 
 template<typename MatrixType, typename ValueType>
 void computeResidual(
@@ -184,6 +198,15 @@ template void computeResidual<
 template void computeResidual<
     CSRMatrix<scalar, localIdx>,
     Vec3>(const CSRMatrix<scalar, localIdx>&, const Vector<Vec3>&, const Vector<Vec3>&, Vector<Vec3>&);
+
+template void computeResidual<CSRMatrix<Vec3, localIdx>, Vec3>(
+    const CSRMatrix<Vec3, localIdx>&, const Vector<Vec3>&, const Vector<Vec3>&, Vector<Vec3>&);
+template void computeResidual<CSRMatrix<ad::Scalar, localIdx>, ad::Scalar>(
+    const CSRMatrix<ad::Scalar, localIdx>&, const Vector<ad::Scalar>&, const Vector<ad::Scalar>&, Vector<ad::Scalar>&);
+template void computeResidual<CSRMatrix<ad::Scalar, localIdx>, ad::Vec3>(
+    const CSRMatrix<ad::Scalar, localIdx>&, const Vector<ad::Vec3>&, const Vector<ad::Vec3>&, Vector<ad::Vec3>&);
+template void computeResidual<CSRMatrix<ad::Vec3, localIdx>, ad::Vec3>(
+    const CSRMatrix<ad::Vec3, localIdx>&, const Vector<ad::Vec3>&, const Vector<ad::Vec3>&, Vector<ad::Vec3>&);
 
 template<typename IndexType>
 Vector<IndexType> rowsToRowOffs(const Vector<IndexType>& rows)

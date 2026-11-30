@@ -20,23 +20,24 @@ using SurfScalarField = SurfaceField<scalar>;
 namespace detail
 {
 
-KOKKOS_INLINE_FUNCTION
-scalar ddtFluxCorrLimiter(const scalar fluxMag, const scalar corrMag)
+template<typename T>
+KOKKOS_INLINE_FUNCTION T ddtFluxCorrLimiter(const T fluxMag, const T corrMag)
 {
     constexpr scalar small = 1.0e-30;
     const auto ratio = corrMag / (fluxMag + small);
-    return scalar(1) - Kokkos::min(ratio, scalar(1));
+    return T(1) - NeoN::detail::branchMin(ratio, T(1));
 }
 
 // ------------------------------------------------------------------
 // BDF1 kernel (also used for BDF2 startup)
 // ------------------------------------------------------------------
+template<typename ComponentType>
 inline void ddtFluxCorrBDF1Kernel(
     const Executor& exec,
     const UnstructuredMesh& mesh,
-    const SurfScalarField& flux0,
-    const SurfaceField<Vec3>& uf0,
-    SurfScalarField& fluxCorr,
+    const SurfaceField<ComponentType>& flux0,
+    const SurfaceField<Vec3T<ComponentType>>& uf0,
+    SurfaceField<ComponentType>& fluxCorr,
     scalar dt
 )
 {
@@ -56,7 +57,7 @@ inline void ddtFluxCorrBDF1Kernel(
         NEON_LAMBDA(const localIdx i) {
             const auto d = (SfV[i] & uf0V[i]);
             const auto corr = flux0V[i] - d;
-            const scalar limiter = ddtFluxCorrLimiter(mag(flux0V[i]), mag(corr));
+            const auto limiter = ddtFluxCorrLimiter(mag(flux0V[i]), mag(corr));
             outV[i] = limiter * a1 * corr;
         },
         "ddtFluxCorr::BDF1::internal"
@@ -85,7 +86,7 @@ inline void ddtFluxCorrBDF1Kernel(
         NEON_LAMBDA(const localIdx bfi) {
             const auto d = (bFaceNormals[bfi] & uf0BV[bfi]);
             const auto corr = flux0BV[bfi] - d;
-            const scalar limiter = ddtFluxCorrLimiter(mag(flux0BV[bfi]), mag(corr));
+            const auto limiter = ddtFluxCorrLimiter(mag(flux0BV[bfi]), mag(corr));
             outBV[bfi] = limiter * a1 * corr;
         },
         "ddtFluxCorr::BDF1::boundary"
@@ -95,14 +96,15 @@ inline void ddtFluxCorrBDF1Kernel(
 // ------------------------------------------------------------------
 // BDF2 kernel
 // ------------------------------------------------------------------
+template<typename ComponentType>
 inline void ddtFluxCorrBDF2Kernel(
     const Executor& exec,
     const UnstructuredMesh& mesh,
-    const SurfScalarField& flux0,
-    const SurfScalarField& flux00,
-    const SurfaceField<Vec3>& uf0,
-    const SurfaceField<Vec3>& uf00,
-    SurfScalarField& fluxCorr,
+    const SurfaceField<ComponentType>& flux0,
+    const SurfaceField<ComponentType>& flux00,
+    const SurfaceField<Vec3T<ComponentType>>& uf0,
+    const SurfaceField<Vec3T<ComponentType>>& uf00,
+    SurfaceField<ComponentType>& fluxCorr,
     scalar dt
 )
 {
@@ -132,8 +134,8 @@ inline void ddtFluxCorrBDF2Kernel(
                 const auto d2 = (SfV[i] & uf00V[i]);
                 const auto corr2 = flux00V[i] - d2;
 
-                const scalar limiter1 = ddtFluxCorrLimiter(mag(flux0V[i]), mag(corr1));
-                const scalar limiter2 = ddtFluxCorrLimiter(mag(flux00V[i]), mag(corr2));
+                const auto limiter1 = ddtFluxCorrLimiter(mag(flux0V[i]), mag(corr1));
+                const auto limiter2 = ddtFluxCorrLimiter(mag(flux00V[i]), mag(corr2));
 
                 outV[i] = limiter1 * a1 * corr1 + limiter2 * a2 * corr2;
             },
@@ -162,8 +164,8 @@ inline void ddtFluxCorrBDF2Kernel(
                 const auto d2 = (bFaceNormals[bfi] & uf00BV[bfi]);
                 const auto corr2 = flux00BV[bfi] - d2;
 
-                const scalar limiter1 = ddtFluxCorrLimiter(mag(flux0BV[bfi]), mag(corr1));
-                const scalar limiter2 = ddtFluxCorrLimiter(mag(flux00BV[bfi]), mag(corr2));
+                const auto limiter1 = ddtFluxCorrLimiter(mag(flux0BV[bfi]), mag(corr1));
+                const auto limiter2 = ddtFluxCorrLimiter(mag(flux00BV[bfi]), mag(corr2));
 
                 outBV[bfi] = limiter1 * a1 * corr1 + limiter2 * a2 * corr2;
             },
@@ -174,19 +176,26 @@ inline void ddtFluxCorrBDF2Kernel(
 
 } // namespace detail
 
-inline SurfScalarField
-ddtFluxCorr(const VolVectorField& u, const SurfScalarField& phi, scalar dt, DdtScheme scheme)
+template<typename ComponentType>
+inline SurfaceField<ComponentType> ddtFluxCorr(
+    const VolumeField<Vec3T<ComponentType>>& u,
+    const SurfaceField<ComponentType>& phi,
+    scalar dt,
+    DdtScheme scheme
+)
 {
     const auto& mesh = u.mesh();
     const auto& exec = phi.exec();
 
     // --- interpolation
-    SurfaceInterpolation<Vec3> interp(exec, mesh, TokenList({std::string("linear")}));
+    SurfaceInterpolation<Vec3T<ComponentType>> interp(
+        exec, mesh, TokenList({std::string("linear")})
+    );
 
     // --- boundary conditions consistent with U
     auto surfaceBCs = createFluxCorrBCsFromU(mesh, u);
 
-    SurfScalarField fluxCorr(exec, "ddtFluxCorr", mesh, surfaceBCs);
+    SurfaceField<ComponentType> fluxCorr(exec, "ddtFluxCorr", mesh, surfaceBCs);
 
     const int level = oldTimeLevel(u);
 

@@ -14,6 +14,7 @@
 #include "NeoN/dsl/implicit.hpp"
 #include "NeoN/dsl/explicit.hpp"
 #include "NeoN/dsl/solver.hpp"
+#include "NeoN/ad/scalar.hpp"
 #include "NeoN/finiteVolume/cellCentred/fields/volumeField.hpp"
 #include "NeoN/finiteVolume/cellCentred/fields/surfaceField.hpp"
 #include "bindings.hpp"
@@ -22,6 +23,7 @@
 #include "NeoN/finiteVolume/cellCentred/operators/gaussGreenLaplacian.hpp" // these are required for registration
 #include "NeoN/finiteVolume/cellCentred/operators/gaussGreenGrad.hpp" // these are required for registration
 #include "NeoN/finiteVolume/cellCentred/faceNormalGradient/uncorrected.hpp" // these are required for registration
+#include "NeoN/finiteVolume/cellCentred/interpolation/linear.hpp"
 
 namespace nb = nanobind;
 using namespace nb::literals;
@@ -84,6 +86,10 @@ void declare_dsl_components(nb::module_& m, const std::string& suffix)
 
     nb::class_<SpatialOp>(m, ("SpatialOperator" + suffix).c_str())
         .def("get_name", &SpatialOp::getName)
+        .def("read", [](SpatialOp& op, const TokenList& scheme) { op.read(scheme); })
+        .def("implicit_operation", [](const SpatialOp& op, la::LinearSystem<ValueType>& system) {
+            op.implicitOperation(system);
+        })
         .def(scalar() * nb::self)
         .def(nb::self + nb::self) // spatial + spatial -> expression
         .def(nb::self - nb::self) // spatial - spatial -> expression
@@ -140,11 +146,18 @@ void declare_dsl_components(nb::module_& m, const std::string& suffix)
 
 void registerDSL(nb::module_& m)
 {
+    // The extension has its own runtime-selection tables; expose the concrete
+    // strategies used by its native scalar/dual diffusion entry points.
+    fvcc::GaussGreenLaplacian<scalar, scalar, scalar>::addSubType();
+    fvcc::GaussGreenLaplacian<ad::Scalar, ad::Scalar, ad::Scalar>::addSubType();
+    fvcc::Linear<ad::Scalar>::addSubType();
+    fvcc::Uncorrected<ad::Scalar>::addSubType();
     auto exp_m = m.def_submodule("exp", "Explicit operators");
     auto imp_m = m.def_submodule("imp", "Implicit operators");
 
     declare_dsl_components<scalar>(m, "Scalar");
     declare_dsl_components<Vec3>(m, "Vector");
+    declare_dsl_components<ad::Scalar>(m, "Dual");
 
     using ScalarVolField = NeoN::finiteVolume::cellCentred::VolumeField<scalar>;
     using VectorVolField = NeoN::finiteVolume::cellCentred::VolumeField<Vec3>;
@@ -153,12 +166,13 @@ void registerDSL(nb::module_& m)
     // Implicit factories
     imp_m.def("ddt", &dsl::imp::ddt<scalar>);
     imp_m.def("ddt", &dsl::imp::ddt<Vec3>);
-    imp_m.def("div", &dsl::imp::div<scalar>);
-    imp_m.def("div", &dsl::imp::div<Vec3>);
+    imp_m.def("div", &dsl::imp::div<scalar, scalar>);
+    imp_m.def("div", &dsl::imp::div<Vec3, scalar>);
     imp_m.def("laplacian", &dsl::imp::laplacian<scalar>);
     imp_m.def("laplacian", &dsl::imp::laplacian<Vec3>);
-    imp_m.def("source", &dsl::imp::source<scalar>);
-    imp_m.def("source", &dsl::imp::source<Vec3>);
+    imp_m.def("laplacian", &dsl::imp::laplacian<ad::Scalar, ad::Scalar>);
+    imp_m.def("source", &dsl::imp::source<scalar, scalar>);
+    imp_m.def("source", &dsl::imp::source<Vec3, scalar>);
 
     // Explicit factories
     exp_m.def("ddt", &dsl::exp::ddt<scalar>);
@@ -169,9 +183,9 @@ void registerDSL(nb::module_& m)
         { return dsl::exp::div(flux, phi); }
     );
     exp_m.def("div", [](const ScalarSurfField& flux) { return dsl::exp::div(flux); });
-    exp_m.def("laplacian", &dsl::exp::laplacian<scalar>);
-    exp_m.def("laplacian", &dsl::exp::laplacian<Vec3>);
-    exp_m.def("grad", &dsl::exp::grad);
+    exp_m.def("laplacian", &dsl::exp::laplacian<scalar, scalar>);
+    exp_m.def("laplacian", &dsl::exp::laplacian<Vec3, scalar>);
+    exp_m.def("grad", [](const ScalarVolField& phi) { return dsl::exp::grad(phi); });
     exp_m.def("source", [](ScalarVolField& coeff) { return dsl::exp::source<scalar>(coeff); });
     exp_m.def(
         "source",

@@ -27,6 +27,7 @@ NB_MODULE(_neon, m)
     NeoN::bindings::registerInputs(m);
     NeoN::bindings::registerCoNum(m);
     NeoN::bindings::registerInitialization(m);
+    NeoN::bindings::registerADDiffusion(m);
     NeoN::bindings::registerLinearAlgebra(m);
     NeoN::bindings::registerDSL(m);
 

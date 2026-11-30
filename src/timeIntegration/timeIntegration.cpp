@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "NeoN/timeIntegration/timeIntegration.hpp"
+#include "NeoN/ad/vec3.hpp"
 #include "NeoN/timeIntegration/forwardEuler.hpp"
 #include "NeoN/timeIntegration/backwardEuler.hpp"
 #include "NeoN/timeIntegration/steadyState.hpp"
@@ -20,5 +21,12 @@ template class BackwardEuler<fvcc::VolumeField<Vec3>>;
 
 template class SteadyState<fvcc::VolumeField<scalar>>;
 template class SteadyState<fvcc::VolumeField<Vec3>>;
+
+template class ForwardEuler<fvcc::VolumeField<ad::Scalar>>;
+template class ForwardEuler<fvcc::VolumeField<ad::Vec3>>;
+template class BackwardEuler<fvcc::VolumeField<ad::Scalar>>;
+template class BackwardEuler<fvcc::VolumeField<ad::Vec3>>;
+template class SteadyState<fvcc::VolumeField<ad::Scalar>>;
+template class SteadyState<fvcc::VolumeField<ad::Vec3>>;
 
 } // namespace NeoN::dsl

@@ -1,0 +1,3 @@
+/home/tayyab-javaid/Desktop/NeoFoam/NeoN/examples/ad/standalone/CMakeFiles/forwardSensitivity_withGGL.dir
+/home/tayyab-javaid/Desktop/NeoFoam/NeoN/examples/ad/standalone/CMakeFiles/edit_cache.dir
+/home/tayyab-javaid/Desktop/NeoFoam/NeoN/examples/ad/standalone/CMakeFiles/rebuild_cache.dir

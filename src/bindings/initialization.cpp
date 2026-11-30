@@ -17,6 +17,8 @@ namespace NeoN::bindings
 
 void registerInitialization(nanobind::module_& m)
 {
+    m.def("is_initialized", &Kokkos::is_initialized);
+    m.def("is_finalized", &Kokkos::is_finalized);
     m.def(
         "initialize",
         [](nb::list args)

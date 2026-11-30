@@ -32,95 +32,95 @@
 namespace
 {
 
-constexpr int nAlpha = 3;
-using scalar = double;
-using Dual = NeoN::Dual<scalar, nAlpha>;
+    constexpr int nAlpha = 3;
+    using scalar = double;
+    using Dual = NeoN::Dual<scalar, nAlpha>;
 
-/**
- * @brief Assemble and solve the 1D diffusion system with a Thomas solve.
- *
- * Templated on the value type: instantiated once with Dual to obtain
- * sensitivities and once with plain scalar to produce the finite-difference
- * reference. The mesh spacing dx is deliberately a passive scalar - geometry is
- * frozen, per the agreed scope.
- */
-template<typename T>
-std::vector<T> solveDiffusion(int nCells, scalar length, T nu, T q, T phiLeft, T phiRight)
-{
-    const scalar dx = length / static_cast<scalar>(nCells);
-
-    // Tridiagonal system a_i phi_{i-1} + b_i phi_i + c_i phi_{i+1} = r_i
-    std::vector<T> a(nCells, T(0)), b(nCells, T(0)), c(nCells, T(0)), r(nCells, T(0));
-
-    const T faceCoeff = nu / T(dx);          // nu * A / d, with A = 1
-    const T halfCoeff = nu / T(scalar(0.5) * dx); // boundary face, half distance
-
-    for (int i = 0; i < nCells; ++i)
+    /**
+     * @brief Assemble and solve the 1D diffusion system with a Thomas solve.
+     *
+     * Templated on the value type: instantiated once with Dual to obtain
+     * sensitivities and once with plain scalar to produce the finite-difference
+     * reference. The mesh spacing dx is deliberately a passive scalar - geometry is
+     * frozen, per the agreed scope.
+     */
+    template<typename T>
+    std::vector<T> solveDiffusion(int nCells, scalar length, T nu, T q, T phiLeft, T phiRight)
     {
-        r[i] = q * T(dx);
+        const scalar dx = length / static_cast<scalar>(nCells);
 
-        if (i > 0)
+        // Tridiagonal system a_i phi_{i-1} + b_i phi_i + c_i phi_{i+1} = r_i
+        std::vector<T> a(nCells, T(0)), b(nCells, T(0)), c(nCells, T(0)), r(nCells, T(0));
+
+        const T faceCoeff = nu / T(dx);          // nu * A / d, with A = 1
+        const T halfCoeff = nu / T(scalar(0.5) * dx); // boundary face, half distance
+
+        for (int i = 0; i < nCells; ++i)
         {
-            a[i] = -faceCoeff;
-            b[i] += faceCoeff;
-        }
-        else
-        {
-            b[i] += halfCoeff;
-            r[i] += halfCoeff * phiLeft;
+            r[i] = q * T(dx);
+
+            if (i > 0)
+            {
+                a[i] = -faceCoeff;
+                b[i] += faceCoeff;
+            }
+            else
+            {
+                b[i] += halfCoeff;
+                r[i] += halfCoeff * phiLeft;
+            }
+
+            if (i < nCells - 1)
+            {
+                c[i] = -faceCoeff;
+                b[i] += faceCoeff;
+            }
+            else
+            {
+                b[i] += halfCoeff;
+                r[i] += halfCoeff * phiRight;
+            }
         }
 
-        if (i < nCells - 1)
+        // Thomas algorithm. Note this is a *direct* solve, so differentiating
+        // through it is exact and cheap. For the iterative Ginkgo/PETSc path the
+        // implicit function theorem replaces this: one extra linear solve with the
+        // same matrix rather than differentiation through the iterations.
+        std::vector<T> cp(nCells), rp(nCells);
+        cp[0] = c[0] / b[0];
+        rp[0] = r[0] / b[0];
+        for (int i = 1; i < nCells; ++i)
         {
-            c[i] = -faceCoeff;
-            b[i] += faceCoeff;
+            const T m = T(1) / (b[i] - a[i] * cp[i - 1]);
+            cp[i] = c[i] * m;
+            rp[i] = (r[i] - a[i] * rp[i - 1]) * m;
         }
-        else
+
+        std::vector<T> phi(nCells);
+        phi[nCells - 1] = rp[nCells - 1];
+        for (int i = nCells - 2; i >= 0; --i)
         {
-            b[i] += halfCoeff;
-            r[i] += halfCoeff * phiRight;
+            phi[i] = rp[i] - cp[i] * phi[i + 1];
         }
+        return phi;
     }
 
-    // Thomas algorithm. Note this is a *direct* solve, so differentiating
-    // through it is exact and cheap. For the iterative Ginkgo/PETSc path the
-    // implicit function theorem replaces this: one extra linear solve with the
-    // same matrix rather than differentiation through the iterations.
-    std::vector<T> cp(nCells), rp(nCells);
-    cp[0] = c[0] / b[0];
-    rp[0] = r[0] / b[0];
-    for (int i = 1; i < nCells; ++i)
+    /** @brief J1: volume-averaged phi. */
+    template<typename T>
+    T meanPhi(const std::vector<T>& phi)
     {
-        const T m = T(1) / (b[i] - a[i] * cp[i - 1]);
-        cp[i] = c[i] * m;
-        rp[i] = (r[i] - a[i] * rp[i - 1]) * m;
+        T sum(0);
+        for (const auto& p : phi) sum += p;
+        return sum / T(static_cast<scalar>(phi.size()));
     }
 
-    std::vector<T> phi(nCells);
-    phi[nCells - 1] = rp[nCells - 1];
-    for (int i = nCells - 2; i >= 0; --i)
+    /** @brief J2: diffusive flux through the right boundary face. */
+    template<typename T>
+    T outletFlux(const std::vector<T>& phi, scalar length, T nu, T phiRight)
     {
-        phi[i] = rp[i] - cp[i] * phi[i + 1];
+        const scalar dx = length / static_cast<scalar>(phi.size());
+        return nu * (phiRight - phi.back()) / T(scalar(0.5) * dx);
     }
-    return phi;
-}
-
-/** @brief J1: volume-averaged phi. */
-template<typename T>
-T meanPhi(const std::vector<T>& phi)
-{
-    T sum(0);
-    for (const auto& p : phi) sum += p;
-    return sum / T(static_cast<scalar>(phi.size()));
-}
-
-/** @brief J2: diffusive flux through the right boundary face. */
-template<typename T>
-T outletFlux(const std::vector<T>& phi, scalar length, T nu, T phiRight)
-{
-    const scalar dx = length / static_cast<scalar>(phi.size());
-    return nu * (phiRight - phi.back()) / T(scalar(0.5) * dx);
-}
 
 } // namespace
 

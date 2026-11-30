@@ -9,6 +9,11 @@
 #include "NeoN/core/primitives/tensor.hpp"
 #include "NeoN/core/primitives/symmTensor.hpp"
 
+#include "NeoN/ad/scalar.hpp"
+#include "NeoN/ad/vec3.hpp"
+#include "NeoN/ad/tensor.hpp"
+#include "NeoN/ad/symmTensor.hpp"
+
 namespace NeoN::finiteVolume::cellCentred
 {
 
@@ -77,6 +82,19 @@ NF_DECLARE_COMPUTE_IMP_LIN_INT(scalar);
 NF_DECLARE_COMPUTE_IMP_LIN_INT(Vec3);
 NF_DECLARE_COMPUTE_IMP_LIN_INT(Tensor);
 NF_DECLARE_COMPUTE_IMP_LIN_INT(SymmTensor);
+
+NF_DECLARE_COMPUTE_IMP_LIN_INT(ad::Scalar);
+template class Linear<ad::Scalar>;
+NF_DECLARE_COMPUTE_IMP_LIN_INT(ad::Vec3);
+template class Linear<ad::Vec3>;
+
+NF_DECLARE_COMPUTE_IMP_LIN_INT(ad::Tensor);
+template class Linear<ad::Tensor>;
+NF_DECLARE_COMPUTE_IMP_LIN_INT(ad::SymmTensor);
+template class Linear<ad::SymmTensor>;
+
+template class Linear<ad::Scalar, ad::Scalar>;
+template class Linear<ad::Vec3, ad::Scalar>;
 
 // template class Linear<scalar>;
 // template class Linear<Vec3>;

@@ -343,4 +343,224 @@ TEST_CASE("laplacianOperator implicit transform diagCmpt")
     }
 }
 
+namespace
+{
+
+template<typename PhiType, typename GammaType>
+Vector<PhiType> explicitQuadraticLaplacian(
+    const Executor& exec, PhiType amplitude, GammaType diffusivity, bool constructWithInput
+)
+{
+    // GeometryScheme releases mesh centres after caching its coefficients.
+    auto mesh = create1DUniformMesh(exec, 10);
+    fvcc::SurfaceField<GammaType> gamma(
+        exec, "gamma", mesh, fvcc::createCalculatedBCs<fvcc::SurfaceBoundary<GammaType>>(mesh)
+    );
+    auto gammaV = gamma.internalVector().view();
+    auto gammaB = gamma.boundaryData().value().view();
+    const auto faceCenters = mesh.faceCenters().view();
+    const auto boundaryCenters = mesh.boundaryMesh().faceCenters().view();
+    parallelFor(exec, {0, mesh.nInternalFaces()}, NEON_LAMBDA(const localIdx i) {
+        gammaV[i] = diffusivity * (1.0 + faceCenters[i][0]);
+    });
+    parallelFor(exec, {0, mesh.nBoundaryFaces()}, NEON_LAMBDA(const localIdx i) {
+        gammaB[i] = diffusivity * (1.0 + boundaryCenters[i][0]);
+    });
+
+    std::vector<fvcc::VolumeBoundary<PhiType>> bcs;
+    bcs.emplace_back(
+        mesh, Dictionary({{"type", std::string("fixedValue")}, {"fixedValue", PhiType(0)}}), 0
+    );
+    bcs.emplace_back(
+        mesh, Dictionary({{"type", std::string("fixedValue")}, {"fixedValue", amplitude}}), 1
+    );
+    fvcc::VolumeField<PhiType> phi(exec, "phi", mesh, bcs);
+    auto phiV = phi.internalVector().view();
+    const auto cellCenters = mesh.cellCenters().view();
+    parallelFor(exec, {0, mesh.nCells()}, NEON_LAMBDA(const localIdx i) {
+        const auto x = cellCenters[i][0];
+        phiV[i] = amplitude * x * x;
+    });
+    phi.correctBoundaryConditions();
+
+    Input input = TokenList({std::string("Gauss"), std::string("linear"), std::string("uncorrected")});
+    auto lapOp = constructWithInput
+                   ? dsl::SpatialOperator<PhiType>(fvcc::LaplacianOperator<PhiType, GammaType>(
+                         dsl::Operator::Type::Explicit, gamma, phi, input
+                     ))
+                   : dsl::exp::laplacian(gamma, phi);
+    if (!constructWithInput) lapOp.read(input);
+    // Scaling copies the operator and exercises clone() with the full type tuple.
+    auto scaled = scalar(-0.5) * lapOp;
+    Vector<PhiType> source(exec, mesh.nCells(), PhiType(1));
+    scaled.explicitOperation(source);
+    scaled.explicitOperation(source);
+    return source.copyToHost();
+}
+
+} // namespace
+
+TEST_CASE("explicit Laplacian differentiates phi and gamma", "[AD][laplacian]")
+{
+    using D = ad::Scalar;
+    auto [execName, exec] = GENERATE(allAvailableExecutor());
+    const bool constructWithInput = GENERATE(false, true);
+    INFO(execName);
+    constexpr localIdx nCells = 10;
+    constexpr scalar amplitude = 3.0;
+    constexpr scalar diffusivity = 2.0;
+    constexpr scalar step = 1e-5;
+
+    ad::DesignVariables<scalar, D::nDeriv> variables;
+    D activeAmplitude(amplitude);
+    D activeDiffusivity(diffusivity);
+    for (int slot = 0; slot < D::nDeriv; ++slot)
+    {
+        auto alpha = variables.declare("alpha" + std::to_string(slot), 0.0);
+        activeAmplitude += scalar(slot + 1) * alpha;
+        activeDiffusivity += scalar(0.25 * (slot + 1)) * alpha;
+    }
+    REQUIRE(variables.size() == D::nDeriv);
+
+    auto active = explicitQuadraticLaplacian(
+        exec, activeAmplitude, activeDiffusivity, constructWithInput
+    );
+    auto passiveGamma = explicitQuadraticLaplacian(
+        exec, activeAmplitude, diffusivity, constructWithInput
+    );
+    auto primal = explicitQuadraticLaplacian(exec, amplitude, diffusivity, constructWithInput);
+    for (localIdx i = 0; i < nCells; ++i)
+    {
+        REQUIRE(active.view()[i].value() == Catch::Approx(primal.view()[i]).margin(1e-9));
+        REQUIRE(passiveGamma.view()[i].value() == Catch::Approx(primal.view()[i]).margin(1e-9));
+        // Away from the half-cell boundary stencil, div((1+x) grad(x*x)) = 2+4*x.
+        if (i > 0 && i + 1 < nCells)
+        {
+            const scalar x = (scalar(i) + 0.5) / scalar(nCells);
+            REQUIRE(active.view()[i].value() == Catch::Approx(
+                1 - amplitude * diffusivity * (2 + 4 * x)
+            ));
+        }
+    }
+
+    // Exercise every configured slot, including directions beyond the original two.
+    for (int slot = 0; slot < D::nDeriv; ++slot)
+    {
+        INFO("derivative slot " << slot);
+        const scalar dAmplitude = activeAmplitude.deriv(slot);
+        const scalar dDiffusivity = activeDiffusivity.deriv(slot);
+        auto plus = explicitQuadraticLaplacian(
+            exec, amplitude + step * dAmplitude, diffusivity + step * dDiffusivity,
+            constructWithInput
+        );
+        auto minus = explicitQuadraticLaplacian(
+            exec, amplitude - step * dAmplitude, diffusivity - step * dDiffusivity,
+            constructWithInput
+        );
+        auto phiPlus = explicitQuadraticLaplacian(
+            exec, amplitude + step * dAmplitude, diffusivity, constructWithInput
+        );
+        auto phiMinus = explicitQuadraticLaplacian(
+            exec, amplitude - step * dAmplitude, diffusivity, constructWithInput
+        );
+        for (localIdx i = 0; i < nCells; ++i)
+        {
+            REQUIRE(variables.gradient(active.view()[i], slot) == Catch::Approx(
+                (plus.view()[i] - minus.view()[i]) / (2 * step)
+            ).margin(1e-6));
+            REQUIRE(variables.gradient(passiveGamma.view()[i], slot) == Catch::Approx(
+                (phiPlus.view()[i] - phiMinus.view()[i]) / (2 * step)
+            ).margin(1e-6));
+        }
+    }
+}
+
+namespace
+{
+
+template<typename T>
+auto implicitDiffusionSystem(
+    const Executor& exec, T diffusivity, T left, T right,
+    bool constructWithInput, bool cellBased
+)
+{
+    auto mesh = create1DUniformMesh(exec, 10);
+    fvcc::SurfaceField<T> gamma(
+        exec, "gamma", mesh, fvcc::createCalculatedBCs<fvcc::SurfaceBoundary<T>>(mesh)
+    );
+    fill(gamma.internalVector(), diffusivity);
+    fill(gamma.boundaryData().value(), diffusivity);
+    std::vector<fvcc::VolumeBoundary<T>> bcs {
+        {mesh, Dictionary({{"type", std::string("fixedValue")}, {"fixedValue", left}}), 0},
+        {mesh, Dictionary({{"type", std::string("fixedValue")}, {"fixedValue", right}}), 1}
+    };
+    fvcc::VolumeField<T> phi(exec, "phi", mesh, bcs);
+    fill(phi.internalVector(), T(0));
+    phi.correctBoundaryConditions();
+    Input input = TokenList({std::string("Gauss"), std::string("linear"), std::string("uncorrected")});
+    auto lap = constructWithInput
+                 ? dsl::SpatialOperator<T>(fvcc::LaplacianOperator<T, T>(
+                       dsl::Operator::Type::Implicit, gamma, phi, input
+                   ))
+                 : dsl::imp::laplacian(gamma, phi);
+    if (!constructWithInput) lap.read(input);
+    std::shared_ptr<la::MeshIterationStrategy> strategy = std::make_shared<la::FaceBasedIterator>();
+    if (cellBased) strategy = std::make_shared<la::CellBasedIterator>();
+    auto system = la::createEmptyLinearSystem<T>(mesh, strategy);
+    auto scaled = scalar(-1) * lap;
+    scaled.implicitOperation(system);
+    return system.copyToHost();
+}
+
+} // namespace
+
+TEST_CASE("implicit Laplacian assembles dual matrix and RHS", "[AD][laplacian]")
+{
+    using D = ad::Scalar;
+    auto [execName, exec] = GENERATE(allAvailableExecutor());
+    const bool constructWithInput = GENERATE(false, true);
+    const bool cellBased = GENERATE(false, true);
+    INFO(execName);
+    INFO("constructor input: " << constructWithInput << ", cell-based: " << cellBased);
+    D nu(2), left(1), right(3);
+    for (int slot = 0; slot < D::nDeriv; ++slot)
+    {
+        nu.deriv(slot) = scalar(0.25) * (slot + 1);
+        left.deriv(slot) = scalar(slot + 1);
+        right.deriv(slot) = scalar(-0.5) * (slot + 1);
+    }
+    auto active = implicitDiffusionSystem(exec, nu, left, right, constructWithInput, cellBased);
+    auto primal = implicitDiffusionSystem(
+        exec, nu.value(), left.value(), right.value(), constructWithInput, cellBased
+    );
+    const scalar step = 1e-5;
+    for (int slot = 0; slot < D::nDeriv; ++slot)
+    {
+        INFO("derivative slot " << slot);
+        auto plus = implicitDiffusionSystem(
+            exec, nu.value() + step * nu.deriv(slot), left.value() + step * left.deriv(slot),
+            right.value() + step * right.deriv(slot), constructWithInput, cellBased
+        );
+        auto minus = implicitDiffusionSystem(
+            exec, nu.value() - step * nu.deriv(slot), left.value() - step * left.deriv(slot),
+            right.value() - step * right.deriv(slot), constructWithInput, cellBased
+        );
+        auto check = [&](const Vector<D>& a, const Vector<scalar>& p,
+                         const Vector<scalar>& hi, const Vector<scalar>& lo) {
+            for (localIdx i = 0; i < a.size(); ++i)
+            {
+                CHECK(a.view()[i].value() == Catch::Approx(p.view()[i]).margin(1e-9));
+                CHECK(a.view()[i].deriv(slot) == Catch::Approx(
+                    (hi.view()[i] - lo.view()[i]) / (2 * step)
+                ).margin(1e-6));
+            }
+        };
+        check(active.matrix().values(), primal.matrix().values(), plus.matrix().values(), minus.matrix().values());
+        check(active.rhs(), primal.rhs(), plus.rhs(), minus.rhs());
+        check(active.boundaryMatrix().values(), primal.boundaryMatrix().values(),
+              plus.boundaryMatrix().values(), minus.boundaryMatrix().values());
+        check(active.boundaryRhs(), primal.boundaryRhs(), plus.boundaryRhs(), minus.boundaryRhs());
+    }
+}
+
 } // namespace NeoN

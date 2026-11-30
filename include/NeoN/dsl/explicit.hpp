@@ -30,16 +30,16 @@ TemporalOperator<ValueType> ddt(fvcc::VolumeField<ValueType>& phi)
     return fvcc::DdtOperator(dsl::Operator::Type::Explicit, phi);
 }
 
-template<typename ValueType>
+template<typename ValueType, typename CoeffType>
 SpatialOperator<ValueType>
-source(const fvcc::VolumeField<scalar>& coeff, const fvcc::VolumeField<ValueType>& phi)
+source(const fvcc::VolumeField<CoeffType>& coeff, const fvcc::VolumeField<ValueType>& phi)
 {
     return SpatialOperator<ValueType>(fvcc::SourceTerm(dsl::Operator::Type::Explicit, coeff, phi));
 }
 
-template<typename ValueType>
+template<typename ValueType, typename FluxType>
 SpatialOperator<ValueType>
-div(const fvcc::SurfaceField<scalar>& faceFlux, const fvcc::VolumeField<ValueType>& phi)
+div(const fvcc::SurfaceField<FluxType>& faceFlux, const fvcc::VolumeField<ValueType>& phi)
 {
     return SpatialOperator<ValueType>(
         fvcc::DivOperator(dsl::Operator::Type::Explicit, faceFlux, phi)
@@ -49,15 +49,29 @@ div(const fvcc::SurfaceField<scalar>& faceFlux, const fvcc::VolumeField<ValueTyp
 SpatialOperator<scalar> div(const fvcc::SurfaceField<scalar>& flux);
 
 template<typename ValueType>
+SpatialOperator<ValueType> div(const fvcc::SurfaceField<ValueType>& flux)
+{
+    return SpatialOperator<ValueType>(fvcc::SurfaceIntegrate<ValueType>(flux));
+}
+
+template<typename ValueType, typename CoeffType>
 SpatialOperator<ValueType>
-laplacian(const fvcc::SurfaceField<scalar>& gamma, fvcc::VolumeField<ValueType>& phi)
+laplacian(const fvcc::SurfaceField<CoeffType>& gamma, fvcc::VolumeField<ValueType>& phi)
 {
     return SpatialOperator<ValueType>(
-        fvcc::LaplacianOperator<ValueType>(dsl::Operator::Type::Explicit, gamma, phi)
+        fvcc::LaplacianOperator<ValueType, CoeffType>(dsl::Operator::Type::Explicit, gamma, phi)
     );
 }
 
 SpatialOperator<Vec3> grad(const fvcc::VolumeField<scalar>& phi);
+
+template<typename ComponentType>
+SpatialOperator<Vec3T<ComponentType>> grad(const fvcc::VolumeField<ComponentType>& phi)
+{
+    return SpatialOperator<Vec3T<ComponentType>>(
+        fvcc::GradOperator<Vec3T<ComponentType>>(dsl::Operator::Type::Explicit, phi)
+    );
+}
 
 template<typename ValueType>
 SpatialOperator<ValueType> source(fvcc::VolumeField<ValueType>& coeff)

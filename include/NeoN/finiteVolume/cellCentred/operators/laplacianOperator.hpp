@@ -20,23 +20,26 @@ namespace NeoN::finiteVolume::cellCentred
 /* @class Factory class to create laplacian operators by a given name using
  * using NeoNs runTimeFactory mechanism
  */
-template<typename FieldValueType, typename AssemblyType = FieldValueType>
+template<
+    typename FieldValueType,
+    typename AssemblyType = FieldValueType,
+    typename CoeffType = scalar>
 class LaplacianOperatorFactory :
     public RuntimeSelectionFactory<
-        LaplacianOperatorFactory<FieldValueType, AssemblyType>,
+        LaplacianOperatorFactory<FieldValueType, AssemblyType, CoeffType>,
         Parameters<const Executor&, const UnstructuredMesh&, const Input&>>
 {
 
 public:
 
-    static std::unique_ptr<LaplacianOperatorFactory<FieldValueType, AssemblyType>>
+    static std::unique_ptr<LaplacianOperatorFactory<FieldValueType, AssemblyType, CoeffType>>
     create(const Executor& exec, const UnstructuredMesh& mesh, const Input& inputs)
     {
         std::string key = (std::holds_alternative<Dictionary>(inputs))
                             ? std::get<Dictionary>(inputs).get<std::string>("LaplacianOperator")
                             : std::get<TokenList>(inputs).next<std::string>();
-        LaplacianOperatorFactory<FieldValueType, AssemblyType>::keyExistsOrError(key);
-        return LaplacianOperatorFactory<FieldValueType, AssemblyType>::table().at(key)(
+        LaplacianOperatorFactory<FieldValueType, AssemblyType, CoeffType>::keyExistsOrError(key);
+        return LaplacianOperatorFactory<FieldValueType, AssemblyType, CoeffType>::table().at(key)(
             exec, mesh, inputs
         );
     }
@@ -50,33 +53,33 @@ public:
 
     virtual void laplacian(
         VolumeField<FieldValueType>& lapPhi,
-        const SurfaceField<scalar>& gamma,
+        const SurfaceField<CoeffType>& gamma,
         const VolumeField<FieldValueType>& phi,
-        const dsl::Coeff operatorScaling
+        const dsl::CoeffFor<FieldValueType> operatorScaling
     ) = 0;
 
     virtual VolumeField<FieldValueType> laplacian(
-        const SurfaceField<scalar>& gamma,
+        const SurfaceField<CoeffType>& gamma,
         const VolumeField<FieldValueType>& phi,
-        const dsl::Coeff operatorScaling
+        const dsl::CoeffFor<FieldValueType> operatorScaling
     ) const = 0;
 
     virtual void laplacian(
         Vector<FieldValueType>& lapPhi,
-        const SurfaceField<scalar>& gamma,
+        const SurfaceField<CoeffType>& gamma,
         const VolumeField<FieldValueType>& phi,
-        const dsl::Coeff operatorScaling
+        const dsl::CoeffFor<FieldValueType> operatorScaling
     ) = 0;
 
     virtual void laplacian(
         la::LinearSystem<AssemblyType, FieldValueType>& ls,
-        const SurfaceField<scalar>& gamma,
+        const SurfaceField<CoeffType>& gamma,
         const VolumeField<FieldValueType>& phi,
-        const dsl::Coeff operatorScaling
+        const dsl::CoeffFor<FieldValueType> operatorScaling
     ) = 0;
 
     // Pure virtual function for cloning
-    virtual std::unique_ptr<LaplacianOperatorFactory<FieldValueType, AssemblyType>>
+    virtual std::unique_ptr<LaplacianOperatorFactory<FieldValueType, AssemblyType, CoeffType>>
     clone() const = 0;
 
 protected:
@@ -86,13 +89,14 @@ protected:
     const UnstructuredMesh& mesh_;
 };
 
-template<typename FieldValueType>
+template<typename FieldValueType, typename CoeffType = scalar>
 class LaplacianOperator : public dsl::OperatorMixin<VolumeField<FieldValueType>>
 {
 
 public:
 
     using VectorValueType = FieldValueType;
+    using ScalarMatrixValueType = ScalarComponentType<FieldValueType>;
 
     // copy constructor
     LaplacianOperator(const LaplacianOperator& lapOp)
@@ -107,41 +111,47 @@ public:
 
     LaplacianOperator(
         dsl::Operator::Type termType,
-        const SurfaceField<scalar>& gamma,
+        const SurfaceField<CoeffType>& gamma,
         VolumeField<FieldValueType>& phi,
         Input input
     )
         : dsl::OperatorMixin<VolumeField<FieldValueType>>(
-            phi.exec(), dsl::Coeff(1.0), phi, termType
-        ),
+              phi.exec(), dsl::CoeffFor<FieldValueType>(1.0), phi, termType
+          ),
           gamma_(gamma),
-          sameTypeStrategy_(LaplacianOperatorFactory<FieldValueType, FieldValueType>::create(
-              this->exec_, phi.mesh(), input
-          )),
+          sameTypeStrategy_(
+              LaplacianOperatorFactory<FieldValueType, FieldValueType, CoeffType>::create(
+                  this->exec_, phi.mesh(), input
+              )
+          ),
           scalarMtxStrategy_(nullptr)
     {
-        if constexpr (!std::is_same_v<FieldValueType, scalar>)
+        if constexpr (!std::is_same_v<FieldValueType, ScalarMatrixValueType>)
         {
-            // The first create() consumed tokens; rewind the cursor so the second
-            // strategy can read the same scheme tokens from the start.
-            if (std::holds_alternative<NeoN::TokenList>(input))
+            if (termType == dsl::Operator::Type::Implicit)
             {
-                std::get<NeoN::TokenList>(input).reset();
+                // The first create() consumed tokens; rewind the cursor so the second
+                // strategy can read the same scheme tokens from the start.
+                if (std::holds_alternative<NeoN::TokenList>(input))
+                {
+                    std::get<NeoN::TokenList>(input).reset();
+                }
+                scalarMtxStrategy_ =
+                    LaplacianOperatorFactory<FieldValueType, ScalarMatrixValueType, CoeffType>::create(
+                        this->exec_, phi.mesh(), input
+                    );
             }
-            scalarMtxStrategy_ = LaplacianOperatorFactory<FieldValueType, scalar>::create(
-                this->exec_, phi.mesh(), input
-            );
         }
     };
 
     LaplacianOperator(
         dsl::Operator::Type termType,
-        const SurfaceField<scalar>& gamma,
+        const SurfaceField<CoeffType>& gamma,
         VolumeField<FieldValueType>& phi
     )
         : dsl::OperatorMixin<VolumeField<FieldValueType>>(
-            phi.exec(), dsl::Coeff(1.0), phi, termType
-        ),
+              phi.exec(), dsl::CoeffFor<FieldValueType>(1.0), phi, termType
+          ),
           gamma_(gamma), sameTypeStrategy_(nullptr), scalarMtxStrategy_(nullptr) {};
 
 
@@ -164,11 +174,11 @@ public:
     }
 
     /* @brief Implicit assembly into a scalar-matrix / FieldValueType-rhs linear system
-     *        (segregated vector-solve form). Only present when FieldValueType != scalar.
+     *        (segregated vector-solve form). Only present when matrix and field entry types differ.
      */
     template<typename F = FieldValueType>
-        requires(!std::is_same_v<F, scalar>)
-    void implicitOperation(la::LinearSystem<scalar, FieldValueType>& ls) const
+        requires(!std::is_same_v<F, ScalarMatrixValueType>)
+    void implicitOperation(la::LinearSystem<ScalarMatrixValueType, FieldValueType>& ls) const
     {
         NF_ASSERT(scalarMtxStrategy_, "Scalar-matrix LaplacianOperatorStrategy not initialized");
         const auto operatorScaling = this->getCoefficient();
@@ -189,15 +199,20 @@ public:
         {
             tokens = std::get<NeoN::TokenList>(input);
         }
-        sameTypeStrategy_ = LaplacianOperatorFactory<FieldValueType, FieldValueType>::create(
-            this->exec(), mesh, tokens
-        );
-        if constexpr (!std::is_same_v<FieldValueType, scalar>)
-        {
-            tokens.reset();
-            scalarMtxStrategy_ = LaplacianOperatorFactory<FieldValueType, scalar>::create(
+        sameTypeStrategy_ =
+            LaplacianOperatorFactory<FieldValueType, FieldValueType, CoeffType>::create(
                 this->exec(), mesh, tokens
             );
+        if constexpr (!std::is_same_v<FieldValueType, ScalarMatrixValueType>)
+        {
+            if (this->type_ == dsl::Operator::Type::Implicit)
+            {
+                tokens.reset();
+                scalarMtxStrategy_ =
+                    LaplacianOperatorFactory<FieldValueType, ScalarMatrixValueType, CoeffType>::create(
+                        this->exec(), mesh, tokens
+                    );
+            }
         }
     }
 
@@ -210,19 +225,20 @@ public:
         const auto& coeff = this->getCoefficient();
         return {
             {"field", detail::RefHolder<VolumeField<FieldValueType>> {ret}},
-            {"coeff", detail::RefHolder<dsl::Coeff> {coeff}},
-            {"gamma", detail::RefHolder<SurfaceField<NeoN::scalar>> {gamma_}}
+            {"coeff", detail::RefHolder<dsl::CoeffFor<FieldValueType>> {coeff}},
+            {"gamma", detail::RefHolder<SurfaceField<CoeffType>> {gamma_}}
         };
     }
 
 private:
 
-    const SurfaceField<scalar>& gamma_;
+    const SurfaceField<CoeffType>& gamma_;
 
-    std::unique_ptr<LaplacianOperatorFactory<FieldValueType, FieldValueType>> sameTypeStrategy_;
-    // Only initialized when FieldValueType != scalar; used to assemble into a
-    // LinearSystem<scalar, FieldValueType> for segregated vector solves.
-    std::unique_ptr<LaplacianOperatorFactory<FieldValueType, scalar>> scalarMtxStrategy_;
+    std::unique_ptr<LaplacianOperatorFactory<FieldValueType, FieldValueType, CoeffType>>
+        sameTypeStrategy_;
+    // Shared component matrix: scalar for Vec3, dual scalar for vectors of duals.
+    // Initialized only for implicit vector operators.
+    std::unique_ptr<LaplacianOperatorFactory<FieldValueType, ScalarMatrixValueType, CoeffType>> scalarMtxStrategy_;
 };
 
 

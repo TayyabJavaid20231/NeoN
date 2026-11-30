@@ -23,17 +23,17 @@ namespace NeoN::finiteVolume::cellCentred
 /* @class SurfaceInterpolationFactory
 **
 */
-template<typename ValueType>
+template<typename ValueType, typename FluxType = scalar>
 class SurfaceInterpolationFactory :
     public RuntimeSelectionFactory<
-        SurfaceInterpolationFactory<ValueType>,
+        SurfaceInterpolationFactory<ValueType, FluxType>,
         Parameters<const Executor&, const UnstructuredMesh&, const Input&>>
 {
-    using ScalarSurfaceField = SurfaceField<scalar>;
+    using ScalarSurfaceField = SurfaceField<FluxType>;
 
 public:
 
-    static std::unique_ptr<SurfaceInterpolationFactory<ValueType>>
+    static std::unique_ptr<SurfaceInterpolationFactory<ValueType, FluxType>>
     create(const Executor& exec, const UnstructuredMesh& uMesh, const Input& inputs)
     {
         // input is dictionary the key is "interpolation"
@@ -42,8 +42,10 @@ public:
                 ? std::get<NeoN::Dictionary>(inputs).get<std::string>("surfaceInterpolation")
                 : std::get<NeoN::TokenList>(inputs).next<std::string>();
 
-        SurfaceInterpolationFactory<ValueType>::keyExistsOrError(key);
-        return SurfaceInterpolationFactory<ValueType>::table().at(key)(exec, uMesh, inputs);
+        SurfaceInterpolationFactory<ValueType, FluxType>::keyExistsOrError(key);
+        return SurfaceInterpolationFactory<ValueType, FluxType>::table().at(key)(
+            exec, uMesh, inputs
+        );
     }
 
     static std::string name() { return "SurfaceInterpolationFactory"; }
@@ -57,7 +59,7 @@ public:
     interpolate(const VolumeField<ValueType>& src, SurfaceField<ValueType>& dst) const = 0;
 
     virtual void interpolate(
-        const SurfaceField<scalar>& flux,
+        const SurfaceField<FluxType>& flux,
         const VolumeField<ValueType>& src,
         SurfaceField<ValueType>& dst
     ) const = 0;
@@ -65,7 +67,7 @@ public:
     virtual void weight(const VolumeField<ValueType>& src, SurfaceField<scalar>& weight) const = 0;
 
     virtual void weight(
-        const SurfaceField<scalar>& flux,
+        const SurfaceField<FluxType>& flux,
         const VolumeField<ValueType>& src,
         SurfaceField<scalar>& weight
     ) const = 0;
@@ -82,7 +84,7 @@ public:
      * it when corrected() returns true.
      */
     virtual void correction(
-        [[maybe_unused]] const SurfaceField<scalar>& flux,
+        [[maybe_unused]] const SurfaceField<FluxType>& flux,
         [[maybe_unused]] const VolumeField<ValueType>& src,
         SurfaceField<ValueType>& corr
     ) const
@@ -92,7 +94,7 @@ public:
     }
 
     // Pure virtual function for cloning
-    virtual std::unique_ptr<SurfaceInterpolationFactory<ValueType>> clone() const = 0;
+    virtual std::unique_ptr<SurfaceInterpolationFactory<ValueType, FluxType>> clone() const = 0;
 
 protected:
 
@@ -100,7 +102,7 @@ protected:
     const UnstructuredMesh& mesh_;
 };
 
-template<typename ValueType>
+template<typename ValueType, typename FluxType = scalar>
 class SurfaceInterpolation
 {
 
@@ -119,14 +121,15 @@ public:
     SurfaceInterpolation(
         const Executor& exec,
         const UnstructuredMesh& mesh,
-        std::unique_ptr<SurfaceInterpolationFactory<ValueType>> interpolationKernel
+        std::unique_ptr<SurfaceInterpolationFactory<ValueType, FluxType>> interpolationKernel
     )
         : exec_(exec), mesh_(mesh), interpolationKernel_(std::move(interpolationKernel)) {};
 
     SurfaceInterpolation(const Executor& exec, const UnstructuredMesh& mesh, const Input& input)
         : exec_(exec), mesh_(mesh),
-          interpolationKernel_(SurfaceInterpolationFactory<ValueType>::create(exec, mesh, input)) {
-          };
+          interpolationKernel_(
+              SurfaceInterpolationFactory<ValueType, FluxType>::create(exec, mesh, input)
+          ) {};
 
 
     void interpolate(const VolumeField<ValueType>& src, SurfaceField<ValueType>& dst) const
@@ -135,7 +138,7 @@ public:
     }
 
     void interpolate(
-        const SurfaceField<scalar>& flux,
+        const SurfaceField<FluxType>& flux,
         const VolumeField<ValueType>& src,
         SurfaceField<ValueType>& dst
     ) const
@@ -149,7 +152,7 @@ public:
     }
 
     void weight(
-        const SurfaceField<scalar>& flux,
+        const SurfaceField<FluxType>& flux,
         const VolumeField<ValueType>& src,
         SurfaceField<scalar>& weight
     ) const
@@ -160,7 +163,7 @@ public:
     bool corrected() const { return interpolationKernel_->corrected(); }
 
     void correction(
-        const SurfaceField<scalar>& flux,
+        const SurfaceField<FluxType>& flux,
         const VolumeField<ValueType>& src,
         SurfaceField<ValueType>& corr
     ) const
@@ -180,7 +183,7 @@ public:
     }
 
     SurfaceField<ValueType>
-    interpolate(const SurfaceField<ValueType>& flux, const VolumeField<ValueType>& src) const
+    interpolate(const SurfaceField<FluxType>& flux, const VolumeField<ValueType>& src) const
     {
         std::string name = "interpolated_" + src.name;
         SurfaceField<ValueType> dst(
@@ -201,7 +204,7 @@ public:
     }
 
     SurfaceField<scalar>
-    weight(const SurfaceField<scalar>& flux, const VolumeField<ValueType>& src) const
+    weight(const SurfaceField<FluxType>& flux, const VolumeField<ValueType>& src) const
     {
         std::string name = "weight_" + src.name;
         SurfaceField<scalar> weightVector(
@@ -215,7 +218,7 @@ private:
 
     const Executor exec_;
     const UnstructuredMesh& mesh_;
-    std::unique_ptr<SurfaceInterpolationFactory<ValueType>> interpolationKernel_;
+    std::unique_ptr<SurfaceInterpolationFactory<ValueType, FluxType>> interpolationKernel_;
 };
 
 

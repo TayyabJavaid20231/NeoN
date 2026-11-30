@@ -1,0 +1,6 @@
+{
+  "AD_loss_gradient": -0.26611523239814894,
+  "FD_loss_gradient": -0.26611523860097225,
+  "max_field_FD_error": 9.498988151612764e-09,
+  "max_field_identity_error": 5.453415496958769e-13
+}

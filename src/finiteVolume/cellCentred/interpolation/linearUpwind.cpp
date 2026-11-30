@@ -24,10 +24,10 @@ namespace NeoN::finiteVolume::cellCentred
 ** (gradTensor(i,j) = d U_i / d x_j) the matrix-vector product `Tensor & Vec3` reproduces
 ** OpenFOAM's `(Cf - C) & gradVf`; for scalars it degenerates to the Vec3 inner product.
 */
-template<typename ValueType, typename GradType>
+template<typename ValueType, typename GradType, typename FluxType>
 void applyLinearUpwind(
     const VolumeField<ValueType>& src,
-    const SurfaceField<scalar>& flux,
+    const SurfaceField<FluxType>& flux,
     const SurfaceField<Vec3>& faceDeltaOwner,
     const SurfaceField<Vec3>& faceDeltaNeighbour,
     const VolumeField<GradType>& gradPhi,
@@ -151,7 +151,7 @@ void applyLinearUpwind(
                     const auto bcfacei = nBoundaryFaces + procFacei;
                     // owner is upwind when the flux leaves it: normalSign * F >= 0. dstB now holds
                     // the neighbour's owner-side correction (corrNei) from the exchange.
-                    const scalar outwardFlux = bNormalSignV[bcfacei] * bFluxV[bcfacei];
+                    const auto outwardFlux = bNormalSignV[bcfacei] * bFluxV[bcfacei];
                     dstB[bcfacei] = outwardFlux >= 0 ? corrOwnV[procFacei] : dstB[bcfacei];
                 },
                 "computeLinearUpwindProcCorrectionSelect"
@@ -160,10 +160,10 @@ void applyLinearUpwind(
     }
 }
 
-template<typename ValueType>
+template<typename ValueType, typename FluxType>
 void computeLinearUpwind(
     const VolumeField<ValueType>& src,
-    const SurfaceField<scalar>& flux,
+    const SurfaceField<FluxType>& flux,
     const SurfaceField<Vec3>& faceDeltaOwner,
     const SurfaceField<Vec3>& faceDeltaNeighbour,
     SurfaceField<ValueType>& dst,
@@ -175,9 +175,9 @@ void computeLinearUpwind(
     const auto exec = src.exec();
     const auto& mesh = src.mesh();
 
-    GaussGreenGrad gradOp(exec, mesh);
+    GaussGreenGradT<ScalarComponentType<ValueType>> gradOp(exec, mesh);
 
-    if constexpr (std::is_same_v<ValueType, scalar>)
+    if constexpr (std::is_same_v<ValueType, ScalarComponentType<ValueType>>)
     {
         // grad(scalar) -> Vec3
         const VolumeField<GradType> gradPhi = gradOp.grad(src);
@@ -195,10 +195,10 @@ void computeLinearUpwind(
     }
 }
 
-template<typename ValueType>
+template<typename ValueType, typename FluxType>
 void computeLinearUpwindInterpolation(
     const VolumeField<ValueType>& src,
-    const SurfaceField<scalar>& flux,
+    const SurfaceField<FluxType>& flux,
     const SurfaceField<Vec3>& faceDeltaOwner,
     const SurfaceField<Vec3>& faceDeltaNeighbour,
     SurfaceField<ValueType>& dst
@@ -207,10 +207,10 @@ void computeLinearUpwindInterpolation(
     computeLinearUpwind<ValueType>(src, flux, faceDeltaOwner, faceDeltaNeighbour, dst, true);
 }
 
-template<typename ValueType>
+template<typename ValueType, typename FluxType>
 void computeLinearUpwindCorrection(
     const VolumeField<ValueType>& src,
-    const SurfaceField<scalar>& flux,
+    const SurfaceField<FluxType>& flux,
     const SurfaceField<Vec3>& faceDeltaOwner,
     const SurfaceField<Vec3>& faceDeltaNeighbour,
     SurfaceField<ValueType>& dst
@@ -227,5 +227,30 @@ void computeLinearUpwindCorrection(
 
 NF_DECLARE_COMPUTE_IMP_LINUPW_INT(scalar);
 NF_DECLARE_COMPUTE_IMP_LINUPW_INT(Vec3);
+NF_DECLARE_COMPUTE_IMP_LINUPW_INT(ad::Scalar);
+NF_DECLARE_COMPUTE_IMP_LINUPW_INT(ad::Vec3);
+
+#define NF_ACTIVE_DECLARE_COMPUTE_IMP_LINUPW_INT(TYPENAME)                                         \
+    template void computeLinearUpwindInterpolation<TYPENAME>(                                      \
+        const VolumeField<TYPENAME>&,                                                              \
+        const SurfaceField<ad::Scalar>&,                                                           \
+        const SurfaceField<Vec3>&,                                                                 \
+        const SurfaceField<Vec3>&,                                                                 \
+        SurfaceField<TYPENAME>&                                                                    \
+    );                                                                                             \
+    template void computeLinearUpwindCorrection<TYPENAME>(                                         \
+        const VolumeField<TYPENAME>&,                                                              \
+        const SurfaceField<ad::Scalar>&,                                                           \
+        const SurfaceField<Vec3>&,                                                                 \
+        const SurfaceField<Vec3>&,                                                                 \
+        SurfaceField<TYPENAME>&                                                                    \
+    )
+
+NF_ACTIVE_DECLARE_COMPUTE_IMP_LINUPW_INT(ad::Scalar);
+NF_ACTIVE_DECLARE_COMPUTE_IMP_LINUPW_INT(ad::Vec3);
+
+
+template class LinearUpwind<ad::Scalar, ad::Scalar>;
+template class LinearUpwind<ad::Vec3, ad::Scalar>;
 
 } // namespace NeoN::finiteVolume::cellCentred

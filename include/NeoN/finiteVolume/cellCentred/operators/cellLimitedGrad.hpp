@@ -20,7 +20,7 @@
 namespace NeoN::finiteVolume::cellCentred
 {
 
-/* @class CellLimitedGrad
+/* @class CellLimitedGradT
  * @brief Slope-limited cell gradient.
  *
  * Wraps a runtime-selected base gradient scheme and clips its reconstructed
@@ -54,9 +54,13 @@ namespace NeoN::finiteVolume::cellCentred
  * v1 assembles the explicit gradient on cell-centred fields; the implicit
  * (LinearSystem) path is not provided. CPU-serial is validated in v1.
  */
-class CellLimitedGrad : public GradOperatorFactory<Vec3>::template Register<CellLimitedGrad>
+template<typename ComponentType>
+class CellLimitedGradT :
+    public GradOperatorFactory<Vec3T<ComponentType>>::template Register<
+        CellLimitedGradT<ComponentType>>
 {
-    using Base = GradOperatorFactory<Vec3>::template Register<CellLimitedGrad>;
+    using Base = GradOperatorFactory<Vec3T<ComponentType>>::template Register<
+        CellLimitedGradT<ComponentType>>;
 
     // Limiter strength used when no coefficient is supplied (strongest limiting).
     static constexpr scalar DEFAULT_COEFF = scalar(1);
@@ -69,34 +73,48 @@ public:
 
     static std::string schema() { return "none"; }
 
-    CellLimitedGrad(const Executor& exec, const UnstructuredMesh& mesh, const Input& inputs);
+    CellLimitedGradT(const Executor& exec, const UnstructuredMesh& mesh, const Input& inputs);
+
+    CellLimitedGradT(const CellLimitedGradT& other)
+        : Base(other), baseGradScheme_(other.baseGradScheme_->clone()), coeff_(other.coeff_),
+          geometryScheme_(other.geometryScheme_), cellInternalFaces_(other.cellInternalFaces_),
+          cellBoundaryFaces_(other.cellBoundaryFaces_)
+    {}
 
     /* @brief implicit gradient assembly — not supported for the cell-limited scheme */
-    virtual void
-    grad(const VolumeField<scalar>&, const dsl::Coeff, la::LinearSystem<Vec3>&) const override
+    virtual void grad(
+        const VolumeField<ComponentType>&,
+        const dsl::CoeffFor<Vec3T<ComponentType>>,
+        la::LinearSystem<Vec3T<ComponentType>>&
+    ) const override
     {
         NF_ERROR_EXIT("Not implemented");
     };
 
     /* @brief explicit limited gradient assembled into the supplied vector */
     virtual void grad(
-        const VolumeField<scalar>& phi, const dsl::Coeff operatorScaling, Vector<Vec3>& gradPhi
+        const VolumeField<ComponentType>& phi,
+        const dsl::CoeffFor<Vec3T<ComponentType>> operatorScaling,
+        Vector<Vec3T<ComponentType>>& gradPhi
     ) const override;
 
     /* @brief explicit limited gradient returned as a new VolumeField */
-    VolumeField<Vec3> grad(
-        const VolumeField<scalar>& phi, const dsl::Coeff operatorScaling = dsl::Coeff {}
+    VolumeField<Vec3T<ComponentType>> grad(
+        const VolumeField<ComponentType>& phi,
+        const dsl::CoeffFor<Vec3T<ComponentType>> operatorScaling =
+            dsl::CoeffFor<Vec3T<ComponentType>> {}
     ) const override;
 
     /* @brief slope-limited tensor gradient of a vector field (e.g. grad(U)) */
     void gradTensor(
-        const VolumeField<Vec3>& u, VolumeField<Tensor>& gradU, const dsl::Coeff operatorScaling
+        const VolumeField<Vec3T<ComponentType>>& u,
+        VolumeField<TensorT<ComponentType>>& gradU,
+        const dsl::CoeffFor<Vec3T<ComponentType>> operatorScaling
     ) const override;
 
-    virtual std::unique_ptr<GradOperatorFactory<Vec3>> clone() const override
+    virtual std::unique_ptr<GradOperatorFactory<Vec3T<ComponentType>>> clone() const override
     {
-        NF_ERROR_EXIT("Not implemented");
-        return nullptr;
+        return std::make_unique<CellLimitedGradT>(*this);
     };
 
 private:
@@ -111,18 +129,23 @@ private:
      * selected "cellLimited" cannot be reused, so the base scheme is looked up
      * under a separate "baseGradOperator" sub-dictionary instead.
      */
-    static std::unique_ptr<GradOperatorFactory<Vec3>>
+    static std::unique_ptr<GradOperatorFactory<Vec3T<ComponentType>>>
     readBaseGradScheme(const Executor& exec, const UnstructuredMesh& mesh, const Input& inputs);
 
     // Declared before coeff_ so the base scheme consumes its tokens from the
     // shared Input cursor before readCoeff reads the trailing coefficient.
-    std::unique_ptr<GradOperatorFactory<Vec3>> baseGradScheme_;
+    std::unique_ptr<GradOperatorFactory<Vec3T<ComponentType>>> baseGradScheme_;
     scalar coeff_;
     // Supplies the cached internal-face cell-to-face displacement vectors; the raw
     // mesh centres are freed once the geometry scheme is built.
     std::shared_ptr<GeometryScheme> geometryScheme_;
     // Per-cell internal-face stencil for the atomic-free cell-based tensor gather.
     SegmentedVector<localIdx, localIdx> cellInternalFaces_;
+    SegmentedVector<localIdx, localIdx> cellBoundaryFaces_;
 };
+
+using CellLimitedGrad = CellLimitedGradT<scalar>;
+extern template class CellLimitedGradT<scalar>;
+extern template class CellLimitedGradT<ad::Scalar>;
 
 } // namespace NeoN::finiteVolume::cellCentred

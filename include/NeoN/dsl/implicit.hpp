@@ -28,28 +28,28 @@ TemporalOperator<ValueType> ddt(fvcc::VolumeField<ValueType>& phi)
     return fvcc::DdtOperator(dsl::Operator::Type::Implicit, phi);
 }
 
-template<typename ValueType>
+template<typename ValueType, typename CoeffType>
 SpatialOperator<ValueType>
-source(fvcc::VolumeField<scalar>& coeff, fvcc::VolumeField<ValueType>& phi)
+source(fvcc::VolumeField<CoeffType>& coeff, fvcc::VolumeField<ValueType>& phi)
 {
     return SpatialOperator<ValueType>(fvcc::SourceTerm(dsl::Operator::Type::Implicit, coeff, phi));
 }
 
-template<typename ValueType>
+template<typename ValueType, typename FluxType>
 SpatialOperator<ValueType>
-div(fvcc::SurfaceField<scalar>& faceFlux, fvcc::VolumeField<ValueType>& phi)
+div(fvcc::SurfaceField<FluxType>& faceFlux, fvcc::VolumeField<ValueType>& phi)
 {
     return SpatialOperator<ValueType>(
         fvcc::DivOperator(dsl::Operator::Type::Implicit, faceFlux, phi)
     );
 }
 
-template<typename ValueType>
+template<typename ValueType, typename CoeffType = scalar>
 SpatialOperator<ValueType>
-laplacian(fvcc::SurfaceField<scalar>& gamma, fvcc::VolumeField<ValueType>& phi)
+laplacian(fvcc::SurfaceField<CoeffType>& gamma, fvcc::VolumeField<ValueType>& phi)
 {
     return SpatialOperator<ValueType>(
-        fvcc::LaplacianOperator<ValueType>(dsl::Operator::Type::Implicit, gamma, phi)
+        fvcc::LaplacianOperator<ValueType, CoeffType>(dsl::Operator::Type::Implicit, gamma, phi)
     );
 }
 

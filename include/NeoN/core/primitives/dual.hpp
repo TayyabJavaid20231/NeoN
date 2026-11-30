@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <type_traits>
 #include <Kokkos_Core.hpp> // IWYU pragma: keep
 
 #include "NeoN/core/primitives/traits.hpp"
@@ -109,6 +110,8 @@ public:
     // friends the parameters are the concrete specialisation and a scalar
     // converts through the passive constructor, as intended.
 
+    friend KOKKOS_INLINE_FUNCTION Dual operator+(const Dual& a) { return a; }
+
     friend KOKKOS_INLINE_FUNCTION Dual operator+(Dual a, const Dual& b) { return a += b; }
 
     friend KOKKOS_INLINE_FUNCTION Dual operator-(Dual a, const Dual& b) { return a -= b; }
@@ -210,55 +213,108 @@ KOKKOS_INLINE_FUNCTION Dual<T, N> mag(const Dual<T, N>& a)
     return r;
 }
 
+template<typename T, int N>
+KOKKOS_INLINE_FUNCTION Dual<T, N> abs(const Dual<T, N>& a)
+{
+    return mag(a);
+}
+
+template<typename T, int N>
+KOKKOS_INLINE_FUNCTION Dual<T, N> min(const Dual<T, N>& a, const Dual<T, N>& b)
+{
+    return b.value() < a.value() ? b : a;
+}
+
+template<typename T, int N>
+KOKKOS_INLINE_FUNCTION Dual<T, N> max(const Dual<T, N>& a, const Dual<T, N>& b)
+{
+    return a.value() < b.value() ? b : a;
+}
+
+template<typename T, int N>
+KOKKOS_INLINE_FUNCTION Dual<T, N> clamp(
+    const Dual<T, N>& a,
+    const std::type_identity_t<Dual<T, N>>& lo,
+    const std::type_identity_t<Dual<T, N>>& hi
+)
+{
+    return a < lo ? lo : (hi < a ? hi : a);
+}
+
+template<typename T, int N>
+KOKKOS_INLINE_FUNCTION Dual<T, N> stopGradient(const Dual<T, N>& a)
+{
+    return Dual<T, N>(a.value());
+}
+
+template<typename T, int N, typename S>
+    requires std::is_arithmetic_v<S>
+KOKKOS_INLINE_FUNCTION Dual<T, N> min(const Dual<T, N>& a, S b)
+{
+    return min(a, Dual<T, N>(T(b)));
+}
+template<typename T, int N, typename S>
+    requires std::is_arithmetic_v<S>
+KOKKOS_INLINE_FUNCTION Dual<T, N> min(S a, const Dual<T, N>& b)
+{
+    return min(Dual<T, N>(T(a)), b);
+}
+
+template<typename T, int N, typename S>
+    requires std::is_arithmetic_v<S>
+KOKKOS_INLINE_FUNCTION Dual<T, N> max(const Dual<T, N>& a, S b)
+{
+    return max(a, Dual<T, N>(T(b)));
+}
+template<typename T, int N, typename S>
+    requires std::is_arithmetic_v<S>
+KOKKOS_INLINE_FUNCTION Dual<T, N> max(S a, const Dual<T, N>& b)
+{
+    return max(Dual<T, N>(T(a)), b);
+}
+
+namespace detail
+{
+template<typename T>
+KOKKOS_INLINE_FUNCTION auto branchAbs(const T& x)
+{
+    using Kokkos::abs;
+    return abs(x);
+}
+template<typename T>
+KOKKOS_INLINE_FUNCTION T branchMin(const T& a, const T& b)
+{
+    return b < a ? b : a;
+}
+template<typename T>
+KOKKOS_INLINE_FUNCTION T branchMax(const T& a, const T& b)
+{
+    return a < b ? b : a;
+}
+} // namespace detail
+
 // --- NeoN traits ------------------------------------------------------------
 
 template<typename T, int N>
-KOKKOS_INLINE_FUNCTION Dual<T, N> oneDual()
+struct traits<Dual<T, N>>
 {
-    return Dual<T, N>(T(1));
-}
+    KOKKOS_INLINE_FUNCTION
+    static Dual<T, N> one()
+    {
+        return Dual<T, N>(T(1));
+    }
 
-template<typename T, int N>
-KOKKOS_INLINE_FUNCTION Dual<T, N> zeroDual()
-{
-    return Dual<T, N>(T(0));
-}
+    KOKKOS_INLINE_FUNCTION
+    static Dual<T, N> zero()
+    {
+        return Dual<T, N>(T(0));
+    }
 
-template<typename T, int N>
-KOKKOS_INLINE_FUNCTION Dual<T, N> inv(Dual<T, N> in)
-{
-    return Dual<T, N>(T(1)) /= in;
-}
+    KOKKOS_INLINE_FUNCTION
+    static Dual<T, N> inv(Dual<T, N> in)
+    {
+        return Dual<T, N>(T(1)) /= in;
+    }
+};
 
 } // namespace NeoN
-
-/**
- * @brief Register NeoN::one/zero traits for a concrete Dual instantiation.
- *
- * NeoN's traits are *function* templates (template<typename T> T one();), and
- * C++ does not permit partial specialization of function templates. Dual has
- * two template parameters, so each instantiation must be registered explicitly.
- *
- * This macro is a stopgap. The correct upstream fix is to convert
- * core/primitives/traits.hpp to struct traits:
- *
- *     template<typename T> struct Traits { static KOKKOS_INLINE_FUNCTION T one(); };
- *
- * which partially specializes cleanly and removes the need to enumerate N.
- * That refactor touches every existing primitive, so it is deliberately kept
- * out of this MWE.
- */
-#define NeoN_DUAL_REGISTER_TRAITS(TYPE, N)                                                         \
-    namespace NeoN                                                                                 \
-    {                                                                                              \
-    template<>                                                                                     \
-    KOKKOS_INLINE_FUNCTION Dual<TYPE, N> one<Dual<TYPE, N>>()                                      \
-    {                                                                                              \
-        return oneDual<TYPE, N>();                                                                 \
-    }                                                                                              \
-    template<>                                                                                     \
-    KOKKOS_INLINE_FUNCTION Dual<TYPE, N> zero<Dual<TYPE, N>>()                                     \
-    {                                                                                              \
-        return zeroDual<TYPE, N>();                                                                \
-    }                                                                                              \
-    }

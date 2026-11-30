@@ -6,6 +6,9 @@
 
 #include "NeoN/finiteVolume/cellCentred/faceNormalGradient/uncorrected.hpp"
 
+#include "NeoN/ad/scalar.hpp"
+#include "NeoN/ad/vec3.hpp"
+
 namespace NeoN::finiteVolume::cellCentred
 {
 
@@ -78,5 +81,10 @@ void computeFaceNormalGrad(
 
 NF_DECLARE_COMPUTE_IMP_FNG(scalar);
 NF_DECLARE_COMPUTE_IMP_FNG(Vec3);
+
+NF_DECLARE_COMPUTE_IMP_FNG(ad::Scalar);
+template class Uncorrected<ad::Scalar>;
+NF_DECLARE_COMPUTE_IMP_FNG(ad::Vec3);
+template class Uncorrected<ad::Vec3>;
 
 } // namespace NeoN

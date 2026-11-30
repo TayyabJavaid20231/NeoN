@@ -12,6 +12,136 @@
 namespace NeoN::finiteVolume::cellCentred
 {
 
+namespace
+{
+SegmentedVector<localIdx, localIdx> orderedFaces(const UnstructuredMesh& mesh, bool boundary)
+{
+    const auto owners =
+        (boundary ? mesh.boundaryMesh().faceOwners() : mesh.faceOwners()).copyToHost();
+    const auto neighbors = mesh.faceNeighbors().copyToHost();
+    std::vector<std::vector<localIdx>> cells(static_cast<size_t>(mesh.nCells()));
+    const auto count =
+        boundary ? mesh.nBoundaryFaces() + mesh.nProcBoundaryFaces() : mesh.nInternalFaces();
+    for (localIdx f = 0; f < count; ++f)
+    {
+        cells[static_cast<size_t>(owners.view()[f])].push_back(f);
+        if (!boundary) cells[static_cast<size_t>(neighbors.view()[f])].push_back(f);
+    }
+    std::vector<localIdx> offsets {0}, faces;
+    for (const auto& cell : cells)
+    {
+        faces.insert(faces.end(), cell.begin(), cell.end());
+        offsets.push_back(static_cast<localIdx>(faces.size()));
+    }
+    return {Vector<localIdx>(mesh.exec(), faces), Vector<localIdx>(mesh.exec(), offsets)};
+}
+
+template<typename T>
+KOKKOS_INLINE_FUNCTION auto component(const T& x, size_t c)
+{
+    if constexpr (NeoN::detail::isVec3T<T>) return x[c];
+    else
+        return x;
+}
+
+template<typename T>
+KOKKOS_INLINE_FUNCTION T activeRatio(const T& extrapolate, const T& mx, const T& mn)
+{
+    if (extrapolate > ROOTVSMALL) return NeoN::detail::branchMin(mx / extrapolate, T(1));
+    if (extrapolate < -ROOTVSMALL) return NeoN::detail::branchMin(mn / extrapolate, T(1));
+    return T(1);
+}
+
+template<typename FieldType, typename GradientType>
+void limitActive(
+    const VolumeField<FieldType>& phi,
+    Vector<GradientType>& gradient,
+    const GeometryScheme& geometry,
+    const SegmentedVector<localIdx, localIdx>& internal,
+    const SegmentedVector<localIdx, localIdx>& boundary,
+    scalar k,
+    dsl::CoeffFor<FieldType> scaling
+)
+{
+    using C = ScalarComponentType<FieldType>;
+    constexpr size_t nc = NeoN::detail::isVec3T<FieldType> ? 3 : 1;
+    const auto own = phi.mesh().faceOwners().view();
+    const auto nei = phi.mesh().faceNeighbors().view();
+    const auto f = internal.values().view(), off = internal.segments().view();
+    const auto bf = boundary.values().view(), boff = boundary.segments().view();
+    const auto values = phi.internalVector().view(), bv = phi.boundaryData().value().view();
+    const auto dOwn = geometry.faceDeltaOwner().internalVector().view();
+    const auto dNei = geometry.faceDeltaNeighbour().internalVector().view();
+    const auto bc = phi.mesh().boundaryMesh().faceCenters().view();
+    const auto oc = phi.mesh().boundaryMesh().ownerCellCenters().view();
+    auto g = gradient.view();
+    parallelFor(
+        phi.exec(),
+        {0, phi.mesh().nCells()},
+        NEON_LAMBDA(localIdx cell) {
+            if (k < ROOTVSMALL)
+            {
+                g[cell] *= scaling[cell];
+                return;
+            }
+            auto result = g[cell];
+            for (size_t c = 0; c < nc; ++c)
+            {
+                const C center = component(values[cell], c);
+                C mx = nc == 1 ? center : C(0), mn = mx;
+                for (localIdx j = off[cell]; j < off[cell + 1]; ++j)
+                {
+                    const auto face = f[j];
+                    const auto other = own[face] == cell ? nei[face] : own[face];
+                    C v = component(values[other], c);
+                    if constexpr (nc == 3) v -= center;
+                    mx = NeoN::detail::branchMax(mx, v);
+                    mn = NeoN::detail::branchMin(mn, v);
+                }
+                for (localIdx j = boff[cell]; j < boff[cell + 1]; ++j)
+                {
+                    C v = component(bv[bf[j]], c);
+                    if constexpr (nc == 3) v -= center;
+                    mx = NeoN::detail::branchMax(mx, v);
+                    mn = NeoN::detail::branchMin(mn, v);
+                }
+                if constexpr (nc == 1)
+                {
+                    mx -= center;
+                    mn -= center;
+                }
+                if (k < scalar(1))
+                {
+                    const C d = (scalar(1) / k - scalar(1)) * (mx - mn);
+                    mx += d;
+                    mn -= d;
+                }
+                C limiter(1);
+                for (localIdx j = off[cell]; j < off[cell + 1]; ++j)
+                {
+                    const auto face = f[j];
+                    const auto d = own[face] == cell ? dOwn[face] : dNei[face];
+                    limiter = NeoN::detail::branchMin(
+                        limiter, activeRatio(component(g[cell] & d, c), mx, mn)
+                    );
+                }
+                for (localIdx j = boff[cell]; j < boff[cell + 1]; ++j)
+                    limiter = NeoN::detail::branchMin(
+                        limiter,
+                        activeRatio(component(g[cell] & (bc[bf[j]] - oc[bf[j]]), c), mx, mn)
+                    );
+                if constexpr (nc == 1) result *= scaling[cell] * limiter;
+                else
+                    for (size_t col = 0; col < 3; ++col)
+                        result(c, col) *= limiter * scaling[cell];
+            }
+            g[cell] = result;
+        },
+        "cellLimitedActiveGather"
+    );
+}
+} // namespace
+
 /* @brief minmod limiter ratio for one cell-face pair.
  *
  * Returns min(r, 1), where r bounds the face-extrapolated value within the
@@ -225,13 +355,20 @@ void computeCellLimitedGrad(
     );
 }
 
-CellLimitedGrad::CellLimitedGrad(
+template<typename ComponentType>
+CellLimitedGradT<ComponentType>::CellLimitedGradT(
     const Executor& exec, const UnstructuredMesh& mesh, const Input& inputs
 )
     : Base(exec, mesh), baseGradScheme_(readBaseGradScheme(exec, mesh, inputs)),
       coeff_(readCoeff(inputs)), geometryScheme_(GeometryScheme::readOrCreate(mesh)),
-      cellInternalFaces_(CellToFaceStencil(mesh).computeInternalStencil())
+      cellInternalFaces_(CellToFaceStencil(mesh).computeInternalStencil()),
+      cellBoundaryFaces_(mesh.exec(), 0, 0)
 {
+    if constexpr (!std::is_same_v<ComponentType, scalar>)
+    {
+        cellInternalFaces_ = orderedFaces(mesh, false);
+        cellBoundaryFaces_ = orderedFaces(mesh, true);
+    }
     if (!(coeff_ >= scalar(0) && coeff_ <= scalar(1)))
     {
         NF_THROW(
@@ -241,7 +378,9 @@ CellLimitedGrad::CellLimitedGrad(
     }
 }
 
-std::unique_ptr<GradOperatorFactory<Vec3>> CellLimitedGrad::readBaseGradScheme(
+template<typename ComponentType>
+std::unique_ptr<GradOperatorFactory<Vec3T<ComponentType>>>
+CellLimitedGradT<ComponentType>::readBaseGradScheme(
     const Executor& exec, const UnstructuredMesh& mesh, const Input& inputs
 )
 {
@@ -258,15 +397,16 @@ std::unique_ptr<GradOperatorFactory<Vec3>> CellLimitedGrad::readBaseGradScheme(
             ));
         }
         Input baseInputs = dict.subDict("baseGradOperator");
-        return GradOperatorFactory<Vec3>::create(exec, mesh, baseInputs);
+        return GradOperatorFactory<Vec3T<ComponentType>>::create(exec, mesh, baseInputs);
     }
 
     // TokenList form: the factory has already consumed "cellLimited" off the shared
     // cursor, so the base scheme reads its own tokens (e.g. "Gauss") directly.
-    return GradOperatorFactory<Vec3>::create(exec, mesh, inputs);
+    return GradOperatorFactory<Vec3T<ComponentType>>::create(exec, mesh, inputs);
 }
 
-scalar CellLimitedGrad::readCoeff(const Input& inputs)
+template<typename ComponentType>
+scalar CellLimitedGradT<ComponentType>::readCoeff(const Input& inputs)
 {
     if (std::holds_alternative<Dictionary>(inputs))
     {
@@ -299,26 +439,43 @@ scalar CellLimitedGrad::readCoeff(const Input& inputs)
     return DEFAULT_COEFF;
 }
 
-void CellLimitedGrad::grad(
-    const VolumeField<scalar>& phi, const dsl::Coeff operatorScaling, Vector<Vec3>& gradPhi
+template<typename ComponentType>
+void CellLimitedGradT<ComponentType>::grad(
+    const VolumeField<ComponentType>& phi,
+    const dsl::CoeffFor<Vec3T<ComponentType>> operatorScaling,
+    Vector<Vec3T<ComponentType>>& gradPhi
 ) const
 {
-    computeCellLimitedGrad(
-        phi, *baseGradScheme_, *geometryScheme_, coeff_, operatorScaling, gradPhi
-    );
+    if constexpr (std::is_same_v<ComponentType, scalar>)
+        computeCellLimitedGrad(
+            phi, *baseGradScheme_, *geometryScheme_, coeff_, operatorScaling, gradPhi
+        );
+    else
+    {
+        baseGradScheme_->grad(phi, dsl::CoeffFor<Vec3T<ComponentType>>(1), gradPhi);
+        limitActive(
+            phi,
+            gradPhi,
+            *geometryScheme_,
+            cellInternalFaces_,
+            cellBoundaryFaces_,
+            coeff_,
+            operatorScaling
+        );
+    }
 }
 
-VolumeField<Vec3>
-CellLimitedGrad::grad(const VolumeField<scalar>& phi, const dsl::Coeff operatorScaling) const
+template<typename ComponentType>
+VolumeField<Vec3T<ComponentType>> CellLimitedGradT<ComponentType>::grad(
+    const VolumeField<ComponentType>& phi, const dsl::CoeffFor<Vec3T<ComponentType>> operatorScaling
+) const
 {
     // Proc-aware calculated BCs mirror GaussGreenGrad::grad so processor patches
     // carry the halo-exchange BC for the boundary gradient refresh below.
-    auto gradBCs = createCalculatedProcBCs<VolumeBoundary<Vec3>>(phi.mesh());
-    VolumeField<Vec3> gradPhi(phi.exec(), "gradPhi", phi.mesh(), gradBCs);
-    fill(gradPhi.internalVector(), zero<Vec3>());
-    computeCellLimitedGrad(
-        phi, *baseGradScheme_, *geometryScheme_, coeff_, operatorScaling, gradPhi.internalVector()
-    );
+    auto gradBCs = createCalculatedProcBCs<VolumeBoundary<Vec3T<ComponentType>>>(phi.mesh());
+    VolumeField<Vec3T<ComponentType>> gradPhi(phi.exec(), "gradPhi", phi.mesh(), gradBCs);
+    fill(gradPhi.internalVector(), zero<Vec3T<ComponentType>>());
+    grad(phi, operatorScaling, gradPhi.internalVector());
     gradPhi.correctBoundaryConditions();
     return gradPhi;
 }
@@ -554,13 +711,39 @@ void computeCellLimitedGradTensor(
     );
 }
 
-void CellLimitedGrad::gradTensor(
-    const VolumeField<Vec3>& u, VolumeField<Tensor>& gradU, const dsl::Coeff operatorScaling
+template<typename ComponentType>
+void CellLimitedGradT<ComponentType>::gradTensor(
+    const VolumeField<Vec3T<ComponentType>>& u,
+    VolumeField<TensorT<ComponentType>>& gradU,
+    const dsl::CoeffFor<Vec3T<ComponentType>> operatorScaling
 ) const
 {
-    computeCellLimitedGradTensor(
-        u, *baseGradScheme_, *geometryScheme_, cellInternalFaces_, coeff_, operatorScaling, gradU
-    );
+    if constexpr (std::is_same_v<ComponentType, scalar>)
+        computeCellLimitedGradTensor(
+            u,
+            *baseGradScheme_,
+            *geometryScheme_,
+            cellInternalFaces_,
+            coeff_,
+            operatorScaling,
+            gradU
+        );
+    else
+    {
+        baseGradScheme_->gradTensor(u, gradU, dsl::CoeffFor<Vec3T<ComponentType>>(1));
+        limitActive(
+            u,
+            gradU.internalVector(),
+            *geometryScheme_,
+            cellInternalFaces_,
+            cellBoundaryFaces_,
+            coeff_,
+            operatorScaling
+        );
+    }
 }
+
+template class CellLimitedGradT<scalar>;
+template class CellLimitedGradT<ad::Scalar>;
 
 } // namespace NeoN::finiteVolume::cellCentred

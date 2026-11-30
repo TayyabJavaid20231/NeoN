@@ -42,6 +42,7 @@ set(NeoN_PYTHON_BINDING_SRCS
     coNum.cpp
     initialization.cpp
     linearAlgebra.cpp
+    adDiffusion.cpp
     dsl.cpp
     database/document.cpp
     database/collection.cpp

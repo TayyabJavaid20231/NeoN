@@ -1,0 +1,12 @@
+// SPDX-FileCopyrightText: 2026 NeoN authors
+//
+// SPDX-License-Identifier: MIT
+
+#pragma once
+
+namespace NeoN::ad
+{
+
+inline constexpr int nDerivatives = @NeoN_AD_N_DERIVATIVES@;
+
+} // namespace NeoN::ad

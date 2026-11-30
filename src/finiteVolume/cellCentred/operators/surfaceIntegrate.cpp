@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "NeoN/core/parallelAlgorithms.hpp"
+#include "NeoN/ad/vec3.hpp"
 #include "NeoN/finiteVolume/cellCentred/operators/surfaceIntegrate.hpp"
 
 namespace NeoN::finiteVolume::cellCentred
@@ -19,7 +20,7 @@ void surfaceIntegrate(
     View<const ValueType> bFlux,
     View<const scalar> v,
     View<ValueType> res,
-    const dsl::Coeff operatorScaling
+    const dsl::CoeffFor<ValueType> operatorScaling
 )
 {
     auto nCells = v.size();
@@ -63,14 +64,18 @@ void surfaceIntegrate(
         View<const TYPENAME>,                                                                      \
         View<const scalar>,                                                                        \
         View<TYPENAME>,                                                                            \
-        const dsl::Coeff                                                                           \
+        const dsl::CoeffFor<TYPENAME>                                                              \
     )
 
 NF_DECLARE_COMPUTE_IMP_INT(scalar);
 NF_DECLARE_COMPUTE_IMP_INT(Vec3);
+NF_DECLARE_COMPUTE_IMP_INT(ad::Scalar);
+NF_DECLARE_COMPUTE_IMP_INT(ad::Vec3);
 
 // instantiate the template class
 template class SurfaceIntegrate<scalar>;
 template class SurfaceIntegrate<Vec3>;
+template class SurfaceIntegrate<ad::Scalar>;
+template class SurfaceIntegrate<ad::Vec3>;
 
 };

@@ -17,17 +17,18 @@ namespace NeoN::finiteVolume::cellCentred
 ** @param[in] in - Vector on which the gradient should be computed
 ** @param[in,out] out - Vector to hold the result
 */
+template<typename ComponentType>
 void computeGrad(
-    const VolumeField<scalar>& in,
-    const SurfaceInterpolation<scalar>& surfInterp,
-    Vector<Vec3>& out,
-    const dsl::Coeff operatorScaling
+    const VolumeField<ComponentType>& in,
+    const SurfaceInterpolation<ComponentType>& surfInterp,
+    Vector<Vec3T<ComponentType>>& out,
+    const dsl::CoeffFor<Vec3T<ComponentType>> operatorScaling
 )
 {
     const UnstructuredMesh& mesh = in.mesh();
     const auto exec = out.exec();
-    SurfaceField<scalar> phif(
-        exec, "phif", mesh, createCalculatedBCs<SurfaceBoundary<scalar>>(mesh)
+    SurfaceField<ComponentType> phif(
+        exec, "phif", mesh, createCalculatedBCs<SurfaceBoundary<ComponentType>>(mesh)
     );
     surfInterp.interpolate(in, phif);
 
@@ -56,7 +57,7 @@ void computeGrad(
         exec,
         {0, nInternalFaces},
         NEON_LAMBDA(const localIdx i) {
-            Vec3 flux = faceNormals[i] * surfPhif[i];
+            auto flux = faceNormals[i] * surfPhif[i];
             Kokkos::atomic_add(&surfGradPhi[faceOwners[i]], flux);    // +S_f * φ_f
             Kokkos::atomic_sub(&surfGradPhi[faceNeighbors[i]], flux); // −S_f * φ_f
         },
@@ -70,7 +71,7 @@ void computeGrad(
         {0, nBoundaryFaces},
         NEON_LAMBDA(const localIdx bfi) {
             auto own = boundaryFaceOwners[bfi];
-            Vec3 valueOwn = bFaceNormals[bfi] * surfPhifB[bfi];
+            auto valueOwn = bFaceNormals[bfi] * surfPhifB[bfi];
             Kokkos::atomic_add(&surfGradPhi[own], valueOwn);
         },
         "computeGradBoundary"
@@ -86,7 +87,7 @@ void computeGrad(
             NEON_LAMBDA(const localIdx procFacei) {
                 auto bcfacei = nBoundaryFaces + procFacei;
                 auto own = boundaryFaceOwners[bcfacei];
-                Vec3 flux = bSf[bcfacei] * surfPhifB[bcfacei];
+                auto flux = bSf[bcfacei] * surfPhifB[bcfacei];
                 Kokkos::atomic_add(&surfGradPhi[own], flux);
             },
             "computeProcGradBoundary"
@@ -103,10 +104,11 @@ void computeGrad(
     );
 }
 
+template<typename ComponentType>
 void computeBoundaryGrad(
-    const VolumeField<scalar>& phi,
-    VolumeField<Vec3>& gradPhi,
-    [[maybe_unused]] const dsl::Coeff operatorScaling
+    const VolumeField<ComponentType>& phi,
+    VolumeField<Vec3T<ComponentType>>& gradPhi,
+    [[maybe_unused]] const dsl::CoeffFor<Vec3T<ComponentType>> operatorScaling
 )
 {
     const UnstructuredMesh& mesh = phi.mesh();
@@ -145,15 +147,15 @@ void computeBoundaryGrad(
                     const auto owner = faceCells[i];
 
                     // Extrapolate internal gradient
-                    Vec3 g = gradInternal[owner];
+                    auto g = gradInternal[owner];
 
                     // Compute snGrad
-                    const scalar snGrad =
+                    const auto snGrad =
                         (phiBoundaryValue[i] - phiInternal[owner]) * deltaCoeffs[i];
                     const Vec3 n = normals[i];
 
                     // Normal reconstruction
-                    const scalar nDotG = n[0] * g[0] + n[1] * g[1] + n[2] * g[2];
+                    const auto nDotG = n[0] * g[0] + n[1] * g[1] + n[2] * g[2];
 
                     g += n * (snGrad - nDotG);
 
@@ -171,15 +173,15 @@ void computeBoundaryGrad(
                     const auto owner = faceCells[i];
 
                     // Extrapolate internal gradient
-                    Vec3 g = gradInternal[owner];
+                    auto g = gradInternal[owner];
 
                     const Vec3 n = normals[i];
 
                     // snGrad from BC
-                    const scalar snGrad = phiBoundaryRefGrad[i];
+                    const auto snGrad = phiBoundaryRefGrad[i];
 
                     // 2) Normal reconstruction
-                    const scalar nDotG = n[0] * g[0] + n[1] * g[1] + n[2] * g[2];
+                    const auto nDotG = n[0] * g[0] + n[1] * g[1] + n[2] * g[2];
 
                     g += n * (snGrad - nDotG);
 
@@ -191,45 +193,55 @@ void computeBoundaryGrad(
     }
 }
 
-GaussGreenGrad::GaussGreenGrad(const Executor& exec, const UnstructuredMesh& mesh)
+template<typename ComponentType>
+GaussGreenGradT<ComponentType>::GaussGreenGradT(const Executor& exec, const UnstructuredMesh& mesh)
     : Base(exec, mesh),
-      surfaceInterpolation_(exec, mesh, std::make_unique<Linear<scalar>>(exec, mesh, Dictionary())),
+      surfaceInterpolation_(exec, mesh, std::make_unique<Linear<ComponentType>>(exec, mesh, Dictionary())),
       surfaceInterpolationVec_(
-          exec, mesh, std::make_unique<Linear<Vec3>>(exec, mesh, Dictionary())
+          exec, mesh, std::make_unique<Linear<Vec3T<ComponentType>>>(exec, mesh, Dictionary())
       ) {};
 
-GaussGreenGrad::GaussGreenGrad(
+template<typename ComponentType>
+GaussGreenGradT<ComponentType>::GaussGreenGradT(
     const Executor& exec, const UnstructuredMesh& mesh, const Input& /* inputs */
 )
-    : GaussGreenGrad(exec, mesh) {};
+    : GaussGreenGradT(exec, mesh) {};
 
 
-void GaussGreenGrad::grad(
-    const VolumeField<scalar>& phi, const dsl::Coeff operatorScaling, Vector<Vec3>& gradPhi
+template<typename ComponentType>
+void GaussGreenGradT<ComponentType>::grad(
+    const VolumeField<ComponentType>& phi,
+    const dsl::CoeffFor<Vec3T<ComponentType>> operatorScaling,
+    Vector<Vec3T<ComponentType>>& gradPhi
 ) const
 {
     computeGrad(phi, surfaceInterpolation_, gradPhi, operatorScaling);
 };
 
-void GaussGreenGrad::grad(
-    const VolumeField<scalar>& phi, VolumeField<Vec3>& gradPhi, const dsl::Coeff operatorScaling
+template<typename ComponentType>
+void GaussGreenGradT<ComponentType>::grad(
+    const VolumeField<ComponentType>& phi,
+    VolumeField<Vec3T<ComponentType>>& gradPhi,
+    const dsl::CoeffFor<Vec3T<ComponentType>> operatorScaling
 ) const
 {
-    fill(gradPhi.internalVector(), zero<Vec3>());
+    fill(gradPhi.internalVector(), zero<Vec3T<ComponentType>>());
 
     computeGrad(phi, surfaceInterpolation_, gradPhi.internalVector(), operatorScaling);
     computeBoundaryGrad(phi, gradPhi, operatorScaling);
 }
 
-VolumeField<Vec3>
-GaussGreenGrad::grad(const VolumeField<scalar>& phi, const dsl::Coeff operatorScaling) const
+template<typename ComponentType>
+VolumeField<Vec3T<ComponentType>> GaussGreenGradT<ComponentType>::grad(
+    const VolumeField<ComponentType>& phi, const dsl::CoeffFor<Vec3T<ComponentType>> operatorScaling
+) const
 {
     // Proc-aware calculated BCs: processor patches carry the halo-exchange BC so the corrected /
     // limitedCorrected face-normal gradient can pull the neighbour cell gradient across the rank
     // boundary with a single correctBoundaryConditions(). Physical patches stay 'calculated'.
-    auto gradBCs = createCalculatedProcBCs<VolumeBoundary<Vec3>>(phi.mesh());
-    VolumeField<Vec3> gradPhi = VolumeField<Vec3>(phi.exec(), "gradPhi", phi.mesh(), gradBCs);
-    fill(gradPhi.internalVector(), zero<Vec3>());
+    auto gradBCs = createCalculatedProcBCs<VolumeBoundary<Vec3T<ComponentType>>>(phi.mesh());
+    VolumeField<Vec3T<ComponentType>> gradPhi = VolumeField<Vec3T<ComponentType>>(phi.exec(), "gradPhi", phi.mesh(), gradBCs);
+    fill(gradPhi.internalVector(), zero<Vec3T<ComponentType>>());
     computeGrad(phi, surfaceInterpolation_, gradPhi.internalVector(), operatorScaling);
     computeBoundaryGrad(phi, gradPhi, operatorScaling);
     return gradPhi;
@@ -237,29 +249,32 @@ GaussGreenGrad::grad(const VolumeField<scalar>& phi, const dsl::Coeff operatorSc
 
 // ---- Tensor gradient implementation ----------------------------------------
 
+template<typename ComponentType>
 KOKKOS_INLINE_FUNCTION
-void atomicAddTensor(Tensor* target, size_t row, size_t col, scalar value)
+void atomicAddTensor(TensorT<ComponentType>* target, size_t row, size_t col, ComponentType value)
 {
     Kokkos::atomic_add(&(*target)(row, col), value);
 }
 
+template<typename ComponentType>
 KOKKOS_INLINE_FUNCTION
-void atomicSubTensor(Tensor* target, size_t row, size_t col, scalar value)
+void atomicSubTensor(TensorT<ComponentType>* target, size_t row, size_t col, ComponentType value)
 {
     Kokkos::atomic_sub(&(*target)(row, col), value);
 }
 
+template<typename ComponentType>
 void computeGradTensor(
-    const VolumeField<Vec3>& u,
-    const SurfaceInterpolation<Vec3>& surfInterpVec,
-    Vector<Tensor>& gradU,
-    const dsl::Coeff operatorScaling
+    const VolumeField<Vec3T<ComponentType>>& u,
+    const SurfaceInterpolation<Vec3T<ComponentType>>& surfInterpVec,
+    Vector<TensorT<ComponentType>>& gradU,
+    const dsl::CoeffFor<Vec3T<ComponentType>> operatorScaling
 )
 {
     const UnstructuredMesh& mesh = u.mesh();
     const auto exec = gradU.exec();
 
-    SurfaceField<Vec3> uf(exec, "Uf", mesh, createCalculatedBCs<SurfaceBoundary<Vec3>>(mesh));
+    SurfaceField<Vec3T<ComponentType>> uf(exec, "Uf", mesh, createCalculatedBCs<SurfaceBoundary<Vec3T<ComponentType>>>(mesh));
     surfInterpVec.interpolate(u, uf);
 
     auto gT = gradU.view();
@@ -282,7 +297,7 @@ void computeGradTensor(
         {0, nInt},
         NEON_LAMBDA(const localIdx f) {
             const Vec3 sf = SfAll[f];
-            const Vec3 faceU = ufInt[f];
+            const auto faceU = ufInt[f];
             const auto o = owner[f];
             const auto n = nei[f];
             // gradU(row,col) += Sf[col] * U[row]  (Gauss-Green)
@@ -290,7 +305,7 @@ void computeGradTensor(
             {
                 for (size_t col = 0; col < 3; ++col)
                 {
-                    const scalar c = sf[col] * faceU[row];
+                    const auto c = sf[col] * faceU[row];
                     atomicAddTensor(&gT[o], row, col, c);
                     atomicSubTensor(&gT[n], row, col, c);
                 }
@@ -306,7 +321,7 @@ void computeGradTensor(
         NEON_LAMBDA(const localIdx bi) {
             const auto o = bFaceCells[bi];
             const Vec3 sf = bFaceNormals[bi];
-            const Vec3 faceU = ufBound[bi];
+            const auto faceU = ufBound[bi];
             for (size_t row = 0; row < 3; ++row)
             {
                 for (size_t col = 0; col < 3; ++col)
@@ -335,7 +350,7 @@ void computeGradTensor(
                 const auto bcfacei = nBnd + procFacei;
                 const auto o = bFaceCells[bcfacei];
                 const Vec3 sf = bSf[bcfacei];
-                const Vec3 faceU = ufBound[bcfacei];
+                const auto faceU = ufBound[bcfacei];
                 for (size_t row = 0; row < 3; ++row)
                 {
                     for (size_t col = 0; col < 3; ++col)
@@ -352,14 +367,15 @@ void computeGradTensor(
         exec,
         {0, mesh.nCells()},
         NEON_LAMBDA(const localIdx c) {
-            const scalar s = operatorScaling[c] / V[c];
+            const auto s = operatorScaling[c] / V[c];
             gT[c] *= s;
         },
         "computeGradTensorCells"
     );
 }
 
-void computeBoundaryGradTensor(const VolumeField<Vec3>& u, VolumeField<Tensor>& gradU)
+template<typename ComponentType>
+void computeBoundaryGradTensor(const VolumeField<Vec3T<ComponentType>>& u, VolumeField<TensorT<ComponentType>>& gradU)
 {
     const auto& mesh = u.mesh();
     const auto exec = u.exec();
@@ -393,9 +409,9 @@ void computeBoundaryGradTensor(const VolumeField<Vec3>& u, VolumeField<Tensor>& 
             NEON_LAMBDA(const localIdx i) {
                 const auto owner = faceCells[i];
                 const Vec3 n = nHat[i];
-                Tensor g = gTInt[owner];
+                auto g = gTInt[owner];
 
-                Vec3 snGrad;
+                Vec3T<ComponentType> snGrad;
                 if (attrs.fixesValue) snGrad = (UB[i] - UInt[owner]) * deltaCoeffs[i];
                 else
                     snGrad = URefGradB[i];
@@ -403,9 +419,9 @@ void computeBoundaryGradTensor(const VolumeField<Vec3>& u, VolumeField<Tensor>& 
                 // Reconstruct each row: g(row,:) += n * (snGrad[row] - n · g(row,:))
                 for (size_t row = 0; row < 3; ++row)
                 {
-                    const Vec3 gRow(g(row, 0), g(row, 1), g(row, 2));
-                    const scalar nDotG = n[0] * gRow[0] + n[1] * gRow[1] + n[2] * gRow[2];
-                    const Vec3 corrected = gRow + n * (snGrad[row] - nDotG);
+                    const Vec3T<ComponentType> gRow(g(row, 0), g(row, 1), g(row, 2));
+                    const auto nDotG = n[0] * gRow[0] + n[1] * gRow[1] + n[2] * gRow[2];
+                    const auto corrected = gRow + n * (snGrad[row] - nDotG);
                     g(row, 0) = corrected[0];
                     g(row, 1) = corrected[1];
                     g(row, 2) = corrected[2];
@@ -417,27 +433,36 @@ void computeBoundaryGradTensor(const VolumeField<Vec3>& u, VolumeField<Tensor>& 
     }
 }
 
-void GaussGreenGrad::gradTensor(
-    const VolumeField<Vec3>& u, VolumeField<Tensor>& gradU, const dsl::Coeff operatorScaling
+template<typename ComponentType>
+void GaussGreenGradT<ComponentType>::gradTensor(
+    const VolumeField<Vec3T<ComponentType>>& u,
+    VolumeField<TensorT<ComponentType>>& gradU,
+    const dsl::CoeffFor<Vec3T<ComponentType>> operatorScaling
 ) const
 {
-    fill(gradU.internalVector(), zero<Tensor>());
+    fill(gradU.internalVector(), zero<TensorT<ComponentType>>());
     computeGradTensor(u, surfaceInterpolationVec_, gradU.internalVector(), operatorScaling);
     computeBoundaryGradTensor(u, gradU);
 }
 
-VolumeField<Tensor>
-GaussGreenGrad::gradTensor(const VolumeField<Vec3>& u, const dsl::Coeff operatorScaling) const
+template<typename ComponentType>
+VolumeField<TensorT<ComponentType>> GaussGreenGradT<ComponentType>::gradTensor(
+    const VolumeField<Vec3T<ComponentType>>& u,
+    const dsl::CoeffFor<Vec3T<ComponentType>> operatorScaling
+) const
 {
     // Proc-aware calculated BCs (see grad()): processor patches carry the halo-exchange BC so the
     // tensor gradient's neighbour value can be fetched via correctBoundaryConditions().
-    auto calcBC = createCalculatedProcBCs<VolumeBoundary<Tensor>>(u.mesh());
-    VolumeField<Tensor> gradU(u.exec(), "gradU", u.mesh(), calcBC);
-    fill(gradU.internalVector(), zero<Tensor>());
+    auto calcBC = createCalculatedProcBCs<VolumeBoundary<TensorT<ComponentType>>>(u.mesh());
+    VolumeField<TensorT<ComponentType>> gradU(u.exec(), "gradU", u.mesh(), calcBC);
+    fill(gradU.internalVector(), zero<TensorT<ComponentType>>());
 
     computeGradTensor(u, surfaceInterpolationVec_, gradU.internalVector(), operatorScaling);
     computeBoundaryGradTensor(u, gradU);
     return gradU;
 }
+
+template class GaussGreenGradT<scalar>;
+template class GaussGreenGradT<ad::Scalar>;
 
 } // namespace NeoN

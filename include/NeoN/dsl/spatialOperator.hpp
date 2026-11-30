@@ -36,13 +36,13 @@ concept HasImplicitOperator = requires(T const t) {
 };
 
 /* @brief Concept satisfied when T can assemble into a LinearSystem whose matrix
- *        coefficients are scalar while the RHS holds T's field value type
- *        (segregated vector-solve form). Only meaningful when VectorValueType != scalar.
+ *        coefficients have the field's scalar component type
+ *        (segregated vector-solve form). The component type can itself be a dual scalar.
  */
 template<typename T>
 concept HasImplicitOperatorScalarMtx = requires(T const t) {
     {
-        t.implicitOperation(std::declval<la::LinearSystem<scalar, typename T::VectorValueType>&>())
+        t.implicitOperation(std::declval<la::LinearSystem<ScalarComponentType<typename T::VectorValueType>, typename T::VectorValueType>&>())
     } -> std::same_as<void>;
 };
 
@@ -88,12 +88,12 @@ public:
     void implicitOperation(la::LinearSystem<ValueType>& ls) const { model_->implicitOperation(ls); }
 
     /* @brief Implicit assembly into a scalar-matrix / ValueType-rhs linear system
-     *        (segregated vector-solve form). Disabled when ValueType == scalar to
+     *        (segregated vector-solve form). Disabled when the matrix and field types coincide to
      *        avoid colliding with the same-type overload above.
      */
     template<typename U = ValueType>
-        requires(!std::is_same_v<U, scalar>)
-    void implicitOperation(la::LinearSystem<scalar, ValueType>& ls) const
+        requires(!std::is_same_v<U, ScalarComponentType<U>>)
+    void implicitOperation(la::LinearSystem<ScalarComponentType<ValueType>, ValueType>& ls) const
     {
         model_->implicitOperationScalarMtx(ls);
     }
@@ -103,9 +103,9 @@ public:
 
     std::string getName() const { return model_->getName(); }
 
-    Coeff& getCoefficient() { return model_->getCoefficient(); }
+    CoeffFor<ValueType>& getCoefficient() { return model_->getCoefficient(); }
 
-    Coeff getCoefficient() const { return model_->getCoefficient(); }
+    CoeffFor<ValueType> getCoefficient() const { return model_->getCoefficient(); }
 
     Dictionary getConfig() const { return model_->getConfig(); }
 
@@ -129,11 +129,10 @@ private:
 
         virtual void implicitOperation(la::LinearSystem<ValueType>& ls) const = 0;
 
-        /* @brief Implicit assembly into LinearSystem<scalar, ValueType> for the
-         *        scalar-matrix / ValueType-rhs (segregated vector-solve) form.
-         *        Concrete operators that don't support this form leave it as a no-op.
+        /* @brief Assembly with a shared scalar or dual-scalar coefficient matrix.
+         *        Unsupported concrete operators fail explicitly.
          */
-        virtual void implicitOperationScalarMtx(la::LinearSystem<scalar, ValueType>& ls) const = 0;
+        virtual void implicitOperationScalarMtx(la::LinearSystem<ScalarComponentType<ValueType>, ValueType>& ls) const = 0;
 
         /* @brief Given an input this function reads required coeffs */
         virtual void read(const Input& input) = 0;
@@ -145,10 +144,10 @@ private:
         virtual Operator::Type getType() const = 0;
 
         /* @brief get the associated coefficient for this term */
-        virtual Coeff& getCoefficient() = 0;
+        virtual CoeffFor<ValueType>& getCoefficient() = 0;
 
         /* @brief get the associated coefficient for this term */
-        virtual Coeff getCoefficient() const = 0;
+        virtual CoeffFor<ValueType> getCoefficient() const = 0;
 
         /* @brief Get the config of operator*/
         virtual Dictionary getConfig() const = 0;
@@ -186,7 +185,7 @@ private:
             }
         }
 
-        virtual void implicitOperationScalarMtx(la::LinearSystem<scalar, ValueType>& ls
+        virtual void implicitOperationScalarMtx(la::LinearSystem<ScalarComponentType<ValueType>, ValueType>& ls
         ) const override
         {
             if constexpr (HasImplicitOperatorScalarMtx<ConcreteOperatorType>)
@@ -215,10 +214,16 @@ private:
         const Executor& exec() const override { return concreteOp_.exec(); }
 
         /* @brief get the associated coefficient for this term */
-        virtual Coeff& getCoefficient() override { return concreteOp_.getCoefficient(); }
+        virtual CoeffFor<ValueType>& getCoefficient() override
+        {
+            return concreteOp_.getCoefficient();
+        }
 
         /* @brief get the associated coefficient for this term */
-        virtual Coeff getCoefficient() const override { return concreteOp_.getCoefficient(); }
+        virtual CoeffFor<ValueType> getCoefficient() const override
+        {
+            return concreteOp_.getCoefficient();
+        }
 
         virtual Dictionary getConfig() const override { return concreteOp_.getConfig(); }
 
@@ -248,16 +253,35 @@ SpatialOperator<ValueType>
 operator*(const Vector<scalar>& coeffVector, SpatialOperator<ValueType> rhs)
 {
     SpatialOperator<ValueType> result = rhs;
-    result.getCoefficient() *= Coeff {coeffVector};
+    result.getCoefficient() *= CoeffFor<ValueType> {coeffVector};
     return result;
 }
 
 template<typename ValueType>
-SpatialOperator<ValueType> operator*(const Coeff& coeff, SpatialOperator<ValueType> rhs)
+SpatialOperator<ValueType>
+operator*(const CoeffFor<ValueType>& coeff, SpatialOperator<ValueType> rhs)
 {
     SpatialOperator<ValueType> result = rhs;
     result.getCoefficient() *= coeff;
     return result;
+}
+
+template<typename ValueType>
+    requires(!std::is_same_v<ScalarComponentType<ValueType>, scalar>)
+SpatialOperator<ValueType>
+operator*(ScalarComponentType<ValueType> scale, SpatialOperator<ValueType> rhs)
+{
+    rhs.getCoefficient() *= scale;
+    return rhs;
+}
+
+template<typename ValueType>
+    requires(!std::is_same_v<ScalarComponentType<ValueType>, scalar>)
+SpatialOperator<ValueType>
+operator*(const Vector<ScalarComponentType<ValueType>>& scale, SpatialOperator<ValueType> rhs)
+{
+    rhs.getCoefficient() *= CoeffFor<ValueType>(scale);
+    return rhs;
 }
 
 // template<typename CoeffFunction>

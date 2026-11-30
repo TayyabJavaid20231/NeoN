@@ -7,6 +7,11 @@
 #include "NeoN/core/executor/executor.hpp"
 #include "NeoN/finiteVolume/cellCentred/fields/volumeField.hpp"
 
+#include "NeoN/ad/scalar.hpp"
+#include "NeoN/ad/vec3.hpp"
+#include "NeoN/ad/tensor.hpp"
+#include "NeoN/ad/symmTensor.hpp"
+
 namespace NeoN::finiteVolume::cellCentred
 {
 
@@ -129,5 +134,10 @@ void VolumeField<ValueType>::correctBoundaryConditions(const BoundaryContext& ct
 #define NN_DECLARE_FIELD(TYPENAME) template class VolumeField<TYPENAME>
 
 NN_FOR_ALL_VALUE_TYPES(NN_DECLARE_FIELD);
+
+NN_DECLARE_FIELD(ad::Scalar);
+NN_DECLARE_FIELD(ad::Vec3);
+NN_DECLARE_FIELD(ad::Tensor);
+NN_DECLARE_FIELD(ad::SymmTensor);
 
 }

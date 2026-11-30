@@ -12,28 +12,35 @@
 #include "NeoN/finiteVolume/cellCentred/faceNormalGradient/faceNormalGradient.hpp"
 #include "NeoN/linearAlgebra/meshIterationStrategies.hpp"
 
+#include "NeoN/ad/scalar.hpp"
+#include "NeoN/ad/vec3.hpp"
+
 namespace NeoN::finiteVolume::cellCentred
 {
 
 // Deferred non-orthogonal correction kernel for the Laplacian (defined in gaussGreenLaplacian.cpp).
 // Declared here so other operators (e.g. GaussGreenDivLaplacian) can reuse it. Adds the explicit
 // snGrad correction to the linear system's rhs; a no-op unless the snGrad scheme is corrected.
-template<typename FieldValueType, typename AssemblyType = FieldValueType>
+template<
+    typename FieldValueType,
+    typename AssemblyType = FieldValueType,
+    typename CoeffType = scalar>
 void computeLaplacianNonOrthCorrImpl(
     la::LinearSystem<AssemblyType, FieldValueType>& ls,
-    const SurfaceField<scalar>& gamma,
+    const SurfaceField<CoeffType>& gamma,
     const VolumeField<FieldValueType>& phi,
-    const dsl::Coeff coeff,
+    const dsl::CoeffFor<FieldValueType> coeff,
     const FaceNormalGradient<FieldValueType>& faceNormalGradient
 );
 
-template<typename FieldValueType, typename AssemblyType = FieldValueType>
+template<typename FieldValueType, typename AssemblyType = FieldValueType,
+         typename CoeffType = scalar>
 class GaussGreenLaplacian :
-    public LaplacianOperatorFactory<FieldValueType, AssemblyType>::template Register<
-        GaussGreenLaplacian<FieldValueType, AssemblyType>>
+    public LaplacianOperatorFactory<FieldValueType, AssemblyType, CoeffType>::template Register<
+        GaussGreenLaplacian<FieldValueType, AssemblyType, CoeffType>>
 {
-    using Base = LaplacianOperatorFactory<FieldValueType, AssemblyType>::template Register<
-        GaussGreenLaplacian<FieldValueType, AssemblyType>>;
+    using Base = LaplacianOperatorFactory<FieldValueType, AssemblyType, CoeffType>::template Register<
+        GaussGreenLaplacian<FieldValueType, AssemblyType, CoeffType>>;
 
 public:
 
@@ -49,34 +56,35 @@ public:
 
     virtual void laplacian(
         VolumeField<FieldValueType>& lapPhi,
-        const SurfaceField<scalar>& gamma,
+        const SurfaceField<CoeffType>& gamma,
         const VolumeField<FieldValueType>& phi,
-        const dsl::Coeff coeff
+        const dsl::CoeffFor<FieldValueType> coeff
     ) override;
 
     virtual VolumeField<FieldValueType> laplacian(
-        const SurfaceField<scalar>& gamma,
+        const SurfaceField<CoeffType>& gamma,
         const VolumeField<FieldValueType>& phi,
-        const dsl::Coeff coeff
+        const dsl::CoeffFor<FieldValueType> coeff
     ) const override;
 
     virtual void laplacian(
         Vector<FieldValueType>& lapPhi,
-        const SurfaceField<scalar>& gamma,
+        const SurfaceField<CoeffType>& gamma,
         const VolumeField<FieldValueType>& phi,
-        const dsl::Coeff coeff
+        const dsl::CoeffFor<FieldValueType> coeff
     ) override;
 
     virtual void laplacian(
         la::LinearSystem<AssemblyType, FieldValueType>& ls,
-        const SurfaceField<scalar>& gamma,
+        const SurfaceField<CoeffType>& gamma,
         const VolumeField<FieldValueType>& phi,
-        const dsl::Coeff coeff
+        const dsl::CoeffFor<FieldValueType> coeff
     ) override;
 
-    std::unique_ptr<LaplacianOperatorFactory<FieldValueType, AssemblyType>> clone() const override
+    std::unique_ptr<LaplacianOperatorFactory<FieldValueType, AssemblyType, CoeffType>>
+    clone() const override
     {
-        return std::make_unique<GaussGreenLaplacian<FieldValueType, AssemblyType>>(*this);
+        return std::make_unique<GaussGreenLaplacian<FieldValueType, AssemblyType, CoeffType>>(*this);
     };
 
 private:
@@ -92,5 +100,13 @@ private:
 extern template class GaussGreenLaplacian<scalar>;
 extern template class GaussGreenLaplacian<Vec3>;
 extern template class GaussGreenLaplacian<Vec3, scalar>;
+
+// AD support with the configured derivative capacity and passive geometry/scaling.
+extern template class GaussGreenLaplacian<ad::Scalar, ad::Scalar, scalar>;
+extern template class GaussGreenLaplacian<ad::Scalar, ad::Scalar, ad::Scalar>;
+extern template class GaussGreenLaplacian<ad::Vec3, ad::Vec3, scalar>;
+extern template class GaussGreenLaplacian<ad::Vec3, ad::Scalar, scalar>;
+extern template class GaussGreenLaplacian<ad::Vec3, ad::Vec3, ad::Scalar>;
+extern template class GaussGreenLaplacian<ad::Vec3, ad::Scalar, ad::Scalar>;
 
 } // namespace NeoN

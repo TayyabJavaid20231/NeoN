@@ -73,19 +73,11 @@ inline NormalDamping normalDampingMode(bool implicit)
     return implicit ? NormalDamping::Implicit : NormalDamping::Deferred;
 }
 
-// Primary declaration
+// Scalar components use zero-gradient; the vector overload below handles projections.
 template<typename ValueType>
-void setSlipSymmetryValue(
+    requires std::is_same_v<ValueType, ScalarComponentType<ValueType>>
+inline void setSlipSymmetryValue(
     Field<ValueType>& domainVector,
-    const UnstructuredMesh& mesh,
-    std::pair<localIdx, localIdx> range,
-    NormalDamping mode
-);
-
-// --- Scalar specialization: zero-gradient (mode is irrelevant; no normal component) ---
-template<>
-inline void setSlipSymmetryValue<NeoN::scalar>(
-    Field<NeoN::scalar>& domainVector,
     const UnstructuredMesh& mesh,
     std::pair<localIdx, localIdx> range,
     [[maybe_unused]] NormalDamping mode
@@ -117,10 +109,10 @@ inline void setSlipSymmetryValue<NeoN::scalar>(
     );
 }
 
-// --- Vec3 specialization: tangential projection + normal damping ---
-template<>
-inline void setSlipSymmetryValue<NeoN::Vec3>(
-    Field<NeoN::Vec3>& domainVector,
+// Vector components may be passive or dual; geometry remains passive.
+template<typename ComponentType>
+inline void setSlipSymmetryValue(
+    Field<NeoN::Vec3T<ComponentType>>& domainVector,
     const UnstructuredMesh& mesh,
     std::pair<localIdx, localIdx> range,
     NormalDamping mode
@@ -170,7 +162,8 @@ inline void setSlipSymmetryValue<NeoN::Vec3>(
             // (purely normal, so the tangential components stay zero-gradient). Implicit mode:
             // leave refGrad zero — the damping is applied as a per-component diagonal correction
             // during assembly/solve.
-            refGradV[i] = deferred ? n * (-deltaCoeffsV[i] * un) : NeoN::zero<NeoN::Vec3>();
+            refGradV[i] = deferred ? n * (-deltaCoeffsV[i] * un)
+                                  : NeoN::zero<NeoN::Vec3T<ComponentType>>();
         },
         "setSlipSymmetryValue(Vec3)"
     );

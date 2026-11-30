@@ -53,15 +53,15 @@ void mul(Vector<ValueType>& vect1, const Vector<std::type_identity_t<ValueType>>
  * @brief Given a Vector of Vec3 this function extracts a single component
  * @returns The resulting scalar vector
  */
-template<unsigned int I>
-[[nodiscard]] Vector<scalar> getComponent(const Vector<Vec3>& in);
+template<unsigned int I, typename T>
+[[nodiscard]] Vector<T> getComponent(const Vector<Vec3T<T>>& in);
 
 /**
  * @brief Given a Vector of Vec3 this function sets a single component
  * @returns The resulting scalar vector
  */
-template<unsigned int I>
-void setComponent(const Vector<scalar>& in, Vector<Vec3>& out);
+template<unsigned int I, typename T>
+void setComponent(const Vector<T>& in, Vector<Vec3T<T>>& out);
 
 /** @brief Given a Vector and an index range [first, first+length] a subvector is created
  * @returns The resulting subset vector

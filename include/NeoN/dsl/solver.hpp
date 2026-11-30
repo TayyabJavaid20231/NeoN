@@ -127,46 +127,40 @@ std::optional<la::SolverStats> solve(
 // Matrix under-relaxation (post-assembly fused kernel)
 // ---------------------------------------------------------------------------
 
-//! @brief Returns |mag| carrying the sign of s (scalar overload).
-KOKKOS_INLINE_FUNCTION scalar copySign(const scalar mag, const scalar s)
+template<typename T>
+KOKKOS_INLINE_FUNCTION T copySign(const T& magnitude, const T& sign)
 {
-    return (s >= 0) ? mag : -mag;
+    return sign >= T(0) ? magnitude : -magnitude;
 }
-
-//! @brief Componentwise sign-copy (scalar overload).
-KOKKOS_INLINE_FUNCTION scalar componentCopySign(const scalar mag, const scalar s)
+template<typename T>
+KOKKOS_INLINE_FUNCTION T componentCopySign(const T& magnitude, const T& sign)
 {
-    return copySign(mag, s);
+    return copySign(magnitude, sign);
 }
-
-//! @brief Componentwise sign-copy (Vec3 overload — all 3 components).
-KOKKOS_INLINE_FUNCTION Vec3 componentCopySign(const Vec3& mag, const Vec3& s)
+template<typename T>
+KOKKOS_INLINE_FUNCTION Vec3T<T> componentCopySign(const Vec3T<T>& m, const Vec3T<T>& s)
 {
-    return Vec3(copySign(mag[0], s[0]), copySign(mag[1], s[1]), copySign(mag[2], s[2]));
+    return {copySign(m[0], s[0]), copySign(m[1], s[1]), copySign(m[2], s[2])};
 }
-
-//! @brief Componentwise magnitude (scalar overload).
-KOKKOS_INLINE_FUNCTION scalar componentMag(const scalar value) { return Kokkos::abs(value); }
-
-//! @brief Componentwise magnitude (Vec3 overload — keeps all 3 components, does
-//!        NOT collapse to the L2 norm that the global mag(Vec3) returns).
-KOKKOS_INLINE_FUNCTION Vec3 componentMag(const Vec3& value)
+template<typename T>
+KOKKOS_INLINE_FUNCTION T componentMag(const T& x)
 {
-    return Vec3(Kokkos::abs(value[0]), Kokkos::abs(value[1]), Kokkos::abs(value[2]));
+    return NeoN::detail::branchAbs(x);
 }
-
-//! @brief Componentwise max (scalar overload).
-KOKKOS_INLINE_FUNCTION scalar componentMax(const scalar lhs, const scalar rhs)
+template<typename T>
+KOKKOS_INLINE_FUNCTION Vec3T<T> componentMag(const Vec3T<T>& x)
 {
-    return Kokkos::max(lhs, rhs);
+    return {componentMag(x[0]), componentMag(x[1]), componentMag(x[2])};
 }
-
-//! @brief Componentwise max (Vec3 overload — per component).
-KOKKOS_INLINE_FUNCTION Vec3 componentMax(const Vec3& lhs, const Vec3& rhs)
+template<typename T>
+KOKKOS_INLINE_FUNCTION T componentMax(const T& a, const T& b)
 {
-    return Vec3(
-        Kokkos::max(lhs[0], rhs[0]), Kokkos::max(lhs[1], rhs[1]), Kokkos::max(lhs[2], rhs[2])
-    );
+    return NeoN::detail::branchMax(a, b);
+}
+template<typename T>
+KOKKOS_INLINE_FUNCTION Vec3T<T> componentMax(const Vec3T<T>& a, const Vec3T<T>& b)
+{
+    return {componentMax(a[0], b[0]), componentMax(a[1], b[1]), componentMax(a[2], b[2])};
 }
 
 /* @brief Apply equation (matrix) under-relaxation to an assembled LinearSystem.

@@ -39,8 +39,10 @@ class OperatorMixin
 
 public:
 
+    using Coefficient = CoeffFor<typename OutType::ElementType>;
+
     OperatorMixin(
-        const Executor exec, const Coeff& coeffs, const InType& field, Operator::Type type
+        const Executor exec, const Coefficient& coeffs, const InType& field, Operator::Type type
     )
         : exec_(exec), coeffs_(coeffs), field_(field), type_(type) {};
 
@@ -51,9 +53,9 @@ public:
 
     virtual const Executor& exec() const final { return exec_; }
 
-    Coeff& getCoefficient() { return coeffs_; }
+    Coefficient& getCoefficient() { return coeffs_; }
 
-    const Coeff& getCoefficient() const { return coeffs_; }
+    const Coefficient& getCoefficient() const { return coeffs_; }
 
     const InType& getVector() const { return field_; }
 
@@ -64,7 +66,7 @@ protected:
 
     const Executor exec_; //!< Executor associated with the field. (CPU, GPU, openMP, etc.)
 
-    Coeff coeffs_;
+    Coefficient coeffs_;
 
     const InType& field_;
 

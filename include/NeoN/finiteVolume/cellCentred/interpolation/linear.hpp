@@ -35,10 +35,13 @@ void computeLinearInterpolation(
     SurfaceField<ValueType>& dst
 );
 
-template<typename ValueType>
-class Linear : public SurfaceInterpolationFactory<ValueType>::template Register<Linear<ValueType>>
+template<typename ValueType, typename FluxType = scalar>
+class Linear :
+    public SurfaceInterpolationFactory<ValueType, FluxType>::template Register<
+        Linear<ValueType, FluxType>>
 {
-    using Base = SurfaceInterpolationFactory<ValueType>::template Register<Linear<ValueType>>;
+    using Base = SurfaceInterpolationFactory<ValueType, FluxType>::template Register<
+        Linear<ValueType, FluxType>>;
 
 public:
 
@@ -61,7 +64,9 @@ public:
     }
 
     void interpolate(
-        const SurfaceField<scalar>&, const VolumeField<ValueType>& src, SurfaceField<ValueType>& dst
+        const SurfaceField<FluxType>&,
+        const VolumeField<ValueType>& src,
+        SurfaceField<ValueType>& dst
     ) const override
     {
         interpolate(src, dst);
@@ -75,7 +80,7 @@ public:
     }
 
     void weight(
-        const SurfaceField<scalar>&, const VolumeField<ValueType>&, SurfaceField<scalar>& weight
+        const SurfaceField<FluxType>&, const VolumeField<ValueType>&, SurfaceField<scalar>& weight
     ) const override
     {
         const SurfaceField<scalar>& linearWeight = geometryScheme_->weights();
@@ -84,7 +89,7 @@ public:
     }
 
 
-    std::unique_ptr<SurfaceInterpolationFactory<ValueType>> clone() const override
+    std::unique_ptr<SurfaceInterpolationFactory<ValueType, FluxType>> clone() const override
     {
         return std::make_unique<Linear>(*this);
     }

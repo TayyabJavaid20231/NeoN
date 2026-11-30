@@ -25,7 +25,7 @@ void surfaceIntegrate(
     View<const ValueType> bFlux,
     View<const scalar> v,
     View<ValueType> res,
-    const dsl::Coeff operatorScaling
+    const dsl::CoeffFor<ValueType> operatorScaling
 );
 
 template<typename ValueType>
@@ -72,9 +72,9 @@ public:
 
     const Executor& exec() const { return flux_.exec(); }
 
-    dsl::Coeff& getCoefficient() { return coeffs_; }
+    dsl::CoeffFor<ValueType>& getCoefficient() { return coeffs_; }
 
-    const dsl::Coeff& getCoefficient() const { return coeffs_; }
+    const dsl::CoeffFor<ValueType>& getCoefficient() const { return coeffs_; }
 
     dsl::Operator::Type getType() const { return type_; }
 
@@ -86,7 +86,7 @@ private:
 
     const SurfaceField<ValueType>& flux_;
     dsl::Operator::Type type_;
-    dsl::Coeff coeffs_;
+    dsl::CoeffFor<ValueType> coeffs_;
 };
 
 

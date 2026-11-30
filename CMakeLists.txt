@@ -58,6 +58,12 @@ option(NeoN_DEFINE_DP_SCALAR "double precision scalar" ON)
 option(NeoN_DEFINE_DP_LABEL "double precision label" OFF)
 option(NeoN_DEFINE_US_IDX "double precision unsigned indices" OFF)
 
+set(NeoN_AD_N_DERIVATIVES 3 CACHE STRING "Forward-mode derivative capacity compiled into NeoN")
+if(NOT NeoN_AD_N_DERIVATIVES MATCHES "^[1-9][0-9]*$" OR
+   NeoN_AD_N_DERIVATIVES GREATER 2147483647)
+  message(FATAL_ERROR "NeoN_AD_N_DERIVATIVES must be a positive integer representable as int")
+endif()
+
 option(NeoN_DEVEL_TOOLS "Add development tools to the build system" OFF)
 
 # Build components
@@ -186,6 +192,10 @@ endif()
 
 add_subdirectory(include)
 add_subdirectory(src)
+if(NeoN_WITH_GINKGO)
+  add_subdirectory(examples/ad/standalone)
+  add_subdirectory(examples/ad/ad_icoFoam_Example)
+endif()
 if(NeoN_BUILD_TESTS)
   enable_testing()
   add_subdirectory(test)
@@ -272,6 +282,8 @@ if(NeoN_INSTALL_CMAKE_PACKAGE)
 
   install(FILES ${CMAKE_CURRENT_BINARY_DIR}/include/NeoN/NeoN.hpp
           DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/NeoN)
+  install(FILES ${CMAKE_CURRENT_BINARY_DIR}/include/NeoN/ad/config.hpp
+          DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/NeoN/ad)
   install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/include/NeoN/
           DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/NeoN)
 

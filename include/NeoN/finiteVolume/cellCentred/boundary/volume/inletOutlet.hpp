@@ -29,13 +29,13 @@ namespace detail
 //
 // When no flux is available (hasFlux == false, e.g. the plain correctBoundaryCondition path with
 // no BoundaryContext) every face is treated as outflow, degenerating to a pure zeroGradient BC.
-template<typename ValueType>
+template<typename ValueType, typename FluxType>
 void setInletOutletValue(
     Field<ValueType>& domainVector,
     const UnstructuredMesh& mesh,
     std::pair<localIdx, localIdx> range,
     ValueType inletValue,
-    View<const NeoN::scalar> boundaryFlux,
+    View<const FluxType> boundaryFlux,
     bool hasFlux
 )
 {
@@ -114,6 +114,23 @@ public:
     virtual void
     correctBoundaryCondition(Field<ValueType>& domainVector, const BoundaryContext& ctx) final
     {
+        using C = ScalarComponentType<ValueType>;
+        if constexpr (!std::is_same_v<C, scalar>)
+        {
+            if (ctx.template hasSurfaceField<C>(phiName_))
+            {
+                const auto& flux = ctx.template surfaceField<C>(phiName_);
+                detail::setInletOutletValue(
+                    domainVector,
+                    mesh_,
+                    this->range(),
+                    inletValue_,
+                    flux.boundaryData().value().view(),
+                    true
+                );
+                return;
+            }
+        }
         if (ctx.hasSurfaceScalar(phiName_))
         {
             const auto& phi = ctx.surfaceScalarField(phiName_);

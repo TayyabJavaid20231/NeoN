@@ -5,6 +5,7 @@
 #pragma once
 
 #include "NeoN/fields/field.hpp"
+#include "NeoN/ad/vec3.hpp"
 #include "NeoN/core/executor/executor.hpp"
 #include "NeoN/finiteVolume/cellCentred/interpolation/surfaceInterpolation.hpp"
 #include "NeoN/mesh/unstructured/unstructuredMesh.hpp"
@@ -28,28 +29,31 @@ namespace NeoN::finiteVolume::cellCentred
 **@param weights weights for the interpolation
 **@param dst the target field
 */
-template<typename ValueType>
+template<typename ValueType, typename FluxType = scalar>
 void computeUpwindInterpolation(
     const VolumeField<ValueType>& src,
-    const SurfaceField<scalar>& flux,
+    const SurfaceField<FluxType>& flux,
     const SurfaceField<scalar>& weights,
     SurfaceField<ValueType>& dst
 );
 
 
-template<typename ValueType>
+template<typename ValueType, typename FluxType = scalar>
 void computeUpwindInterpolationWeights(
-    const SurfaceField<scalar>& flux,
+    const SurfaceField<FluxType>& flux,
     const VolumeField<ValueType>& src,
     SurfaceField<scalar>& weights
 );
 
 
-template<typename ValueType>
-class Upwind : public SurfaceInterpolationFactory<ValueType>::template Register<Upwind<ValueType>>
+template<typename ValueType, typename FluxType = scalar>
+class Upwind :
+    public SurfaceInterpolationFactory<ValueType, FluxType>::template Register<
+        Upwind<ValueType, FluxType>>
 {
 
-    using Base = SurfaceInterpolationFactory<ValueType>::template Register<Upwind<ValueType>>;
+    using Base = SurfaceInterpolationFactory<ValueType, FluxType>::template Register<
+        Upwind<ValueType, FluxType>>;
 
 public:
 
@@ -71,7 +75,7 @@ public:
     }
 
     void interpolate(
-        const SurfaceField<scalar>& flux,
+        const SurfaceField<FluxType>& flux,
         const VolumeField<ValueType>& src,
         SurfaceField<ValueType>& dst
     ) const override
@@ -87,7 +91,7 @@ public:
 
     // flux, src, weight
     void weight(
-        const SurfaceField<scalar>& faceFlux,
+        const SurfaceField<FluxType>& faceFlux,
         const VolumeField<ValueType>& src,
         SurfaceField<scalar>& weights
     ) const override
@@ -95,7 +99,7 @@ public:
         computeUpwindInterpolationWeights(faceFlux, src, weights);
     }
 
-    std::unique_ptr<SurfaceInterpolationFactory<ValueType>> clone() const override
+    std::unique_ptr<SurfaceInterpolationFactory<ValueType, FluxType>> clone() const override
     {
         return std::make_unique<Upwind>(*this);
     }
@@ -115,5 +119,7 @@ namespace fvcc = finiteVolume::cellCentred;
 
 template class fvcc::Upwind<scalar>;
 template class fvcc::Upwind<Vec3>;
+template class fvcc::Upwind<ad::Scalar>;
+template class fvcc::Upwind<ad::Vec3>;
 
 }

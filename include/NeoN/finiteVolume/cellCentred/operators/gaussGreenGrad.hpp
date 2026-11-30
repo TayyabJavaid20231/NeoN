@@ -5,6 +5,7 @@
 #pragma once
 
 #include "NeoN/core/executor/executor.hpp"
+#include "NeoN/ad/tensor.hpp"
 #include "NeoN/core/primitives/tensor.hpp"
 #include "NeoN/mesh/unstructured/unstructuredMesh.hpp"
 #include "NeoN/finiteVolume/cellCentred/operators/gradOperator.hpp"
@@ -14,10 +15,11 @@
 namespace NeoN::finiteVolume::cellCentred
 {
 
-class GaussGreenGrad : public GradOperatorFactory<Vec3>::template Register<GaussGreenGrad>
+template<typename ComponentType>
+class GaussGreenGradT : public GradOperatorFactory<Vec3T<ComponentType>>::template Register<GaussGreenGradT<ComponentType>>
 {
 
-    using Base = GradOperatorFactory<Vec3>::template Register<GaussGreenGrad>;
+    using Base = GradOperatorFactory<Vec3T<ComponentType>>::template Register<GaussGreenGradT<ComponentType>>;
 
 public:
 
@@ -27,7 +29,7 @@ public:
 
     static std::string schema() { return "none"; }
 
-    GaussGreenGrad(const Executor& exec, const UnstructuredMesh& mesh);
+    GaussGreenGradT(const Executor& exec, const UnstructuredMesh& mesh);
 
     /* @brief Factory-registered constructor.
      *
@@ -35,9 +37,9 @@ public:
      * operator. Gauss-Green uses linear face interpolation unconditionally, so
      * any trailing interpolation tokens (e.g. "linear") are accepted and ignored.
      */
-    GaussGreenGrad(const Executor& exec, const UnstructuredMesh& mesh, const Input& inputs);
+    GaussGreenGradT(const Executor& exec, const UnstructuredMesh& mesh, const Input& inputs);
 
-    // fvcc::VolumeField<Vec3> grad(const fvcc::VolumeField<scalar>& phi);
+    // fvcc::VolumeField<Vec3T<ComponentType>> grad(const fvcc::VolumeField<ComponentType>& phi);
 
     /* @brief compute implicit gradient operator contribution
      *
@@ -45,14 +47,19 @@ public:
      * @param operatorScaling [in] - scales operator by a coefficient
      * @param ls [in,out] - assemble gradient operator into the given linear system
      */
-    virtual void
-    grad(const VolumeField<scalar>&, const dsl::Coeff, la::LinearSystem<Vec3>&) const override
+    virtual void grad(
+        const VolumeField<ComponentType>&,
+        const dsl::CoeffFor<Vec3T<ComponentType>>,
+        la::LinearSystem<Vec3T<ComponentType>>&
+    ) const override
     {
         NF_ERROR_EXIT("Not implemented");
     };
 
     virtual void grad(
-        const VolumeField<scalar>& phi, const dsl::Coeff operatorScaling, Vector<Vec3>& gradPhi
+        const VolumeField<ComponentType>& phi,
+        const dsl::CoeffFor<Vec3T<ComponentType>> operatorScaling,
+        Vector<Vec3T<ComponentType>>& gradPhi
     ) const override;
 
     /* @brief compute grad
@@ -62,9 +69,10 @@ public:
      * @param operatorScaling [in] - scales operator by a coefficient
      */
     virtual void grad(
-        const VolumeField<scalar>& phi,
-        VolumeField<Vec3>& gradPhi,
-        const dsl::Coeff operatorScaling = dsl::Coeff {}
+        const VolumeField<ComponentType>& phi,
+        VolumeField<Vec3T<ComponentType>>& gradPhi,
+        const dsl::CoeffFor<Vec3T<ComponentType>> operatorScaling =
+            dsl::CoeffFor<Vec3T<ComponentType>> {}
     ) const;
 
     /* @brief compute explicit gradient operator and return result
@@ -73,29 +81,39 @@ public:
      * @param operatorScaling [in] - scales operator by a coefficient
      * @return gradPhi - resulting gradient field
      */
-    VolumeField<Vec3> grad(
-        const VolumeField<scalar>& phi, const dsl::Coeff operatorScaling = dsl::Coeff {}
+    VolumeField<Vec3T<ComponentType>> grad(
+        const VolumeField<ComponentType>& phi,
+        const dsl::CoeffFor<Vec3T<ComponentType>> operatorScaling =
+            dsl::CoeffFor<Vec3T<ComponentType>> {}
     ) const override;
 
     void gradTensor(
-        const VolumeField<Vec3>& u,
-        VolumeField<Tensor>& gradU,
-        const dsl::Coeff operatorScaling = dsl::Coeff {}
+        const VolumeField<Vec3T<ComponentType>>& u,
+        VolumeField<TensorT<ComponentType>>& gradU,
+        const dsl::CoeffFor<Vec3T<ComponentType>> operatorScaling =
+            dsl::CoeffFor<Vec3T<ComponentType>> {}
     ) const override;
 
-    VolumeField<Tensor>
-    gradTensor(const VolumeField<Vec3>& u, const dsl::Coeff operatorScaling = dsl::Coeff {}) const;
+    VolumeField<TensorT<ComponentType>> gradTensor(
+        const VolumeField<Vec3T<ComponentType>>& u,
+        const dsl::CoeffFor<Vec3T<ComponentType>> operatorScaling =
+            dsl::CoeffFor<Vec3T<ComponentType>> {}
+    ) const;
 
-    virtual std::unique_ptr<GradOperatorFactory<Vec3>> clone() const override
+    virtual std::unique_ptr<GradOperatorFactory<Vec3T<ComponentType>>> clone() const override
     {
-        NF_ERROR_EXIT("Not implemented");
-        return nullptr;
+        return std::make_unique<GaussGreenGradT>(*this);
     };
 
 private:
 
-    SurfaceInterpolation<scalar> surfaceInterpolation_;
-    SurfaceInterpolation<Vec3> surfaceInterpolationVec_;
+    SurfaceInterpolation<ComponentType> surfaceInterpolation_;
+    SurfaceInterpolation<Vec3T<ComponentType>> surfaceInterpolationVec_;
 };
+
+using GaussGreenGrad = GaussGreenGradT<scalar>;
+
+extern template class GaussGreenGradT<scalar>;
+extern template class GaussGreenGradT<ad::Scalar>;
 
 } // namespace NeoN

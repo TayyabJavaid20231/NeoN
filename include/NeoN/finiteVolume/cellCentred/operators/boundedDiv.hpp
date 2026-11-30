@@ -24,13 +24,17 @@ namespace NeoN::finiteVolume::cellCentred
  *
  * Reads as `bounded <innerScheme...>`, e.g. `bounded Gauss upwind`.
  */
-template<typename FieldValueType, typename AssemblyType = FieldValueType>
+template<
+    typename FieldValueType,
+    typename AssemblyType = FieldValueType,
+    typename FluxType = scalar>
 class BoundedDiv :
-    public DivOperatorFactory<FieldValueType, AssemblyType>::template Register<
-        BoundedDiv<FieldValueType, AssemblyType>>
+    public DivOperatorFactory<FieldValueType, AssemblyType, FluxType>::template Register<
+        BoundedDiv<FieldValueType, AssemblyType, FluxType>>
 {
-    using Base = typename DivOperatorFactory<FieldValueType, AssemblyType>::template Register<
-        BoundedDiv<FieldValueType, AssemblyType>>;
+    using Base =
+        typename DivOperatorFactory<FieldValueType, AssemblyType, FluxType>::template Register<
+            BoundedDiv<FieldValueType, AssemblyType, FluxType>>;
 
 public:
 
@@ -50,28 +54,29 @@ public:
 
     void
     div(VolumeField<FieldValueType>& divPhi,
-        const SurfaceField<scalar>& faceFlux,
+        const SurfaceField<FluxType>& faceFlux,
         const VolumeField<FieldValueType>& phi,
-        const dsl::Coeff operatorScaling) const override;
+        const dsl::CoeffFor<FieldValueType> operatorScaling) const override;
 
     void
     div(Vector<FieldValueType>& divPhi,
-        const SurfaceField<scalar>& faceFlux,
+        const SurfaceField<FluxType>& faceFlux,
         const VolumeField<FieldValueType>& phi,
-        const dsl::Coeff operatorScaling) const override;
+        const dsl::CoeffFor<FieldValueType> operatorScaling) const override;
 
     void
     div(la::LinearSystem<AssemblyType, FieldValueType>& ls,
-        const SurfaceField<scalar>& faceFlux,
+        const SurfaceField<FluxType>& faceFlux,
         const VolumeField<FieldValueType>& phi,
-        const dsl::Coeff operatorScaling) const override;
+        const dsl::CoeffFor<FieldValueType> operatorScaling) const override;
 
     VolumeField<FieldValueType>
-    div(const SurfaceField<scalar>& faceFlux,
+    div(const SurfaceField<FluxType>& faceFlux,
         const VolumeField<FieldValueType>& phi,
-        const dsl::Coeff operatorScaling) const override;
+        const dsl::CoeffFor<FieldValueType> operatorScaling) const override;
 
-    std::unique_ptr<DivOperatorFactory<FieldValueType, AssemblyType>> clone() const override;
+    std::unique_ptr<DivOperatorFactory<FieldValueType, AssemblyType, FluxType>>
+    clone() const override;
 
 private:
 
@@ -79,10 +84,10 @@ private:
     BoundedDiv(
         const Executor& exec,
         const UnstructuredMesh& mesh,
-        std::unique_ptr<DivOperatorFactory<FieldValueType, AssemblyType>> inner
+        std::unique_ptr<DivOperatorFactory<FieldValueType, AssemblyType, FluxType>> inner
     );
 
-    std::unique_ptr<DivOperatorFactory<FieldValueType, AssemblyType>> inner_;
+    std::unique_ptr<DivOperatorFactory<FieldValueType, AssemblyType, FluxType>> inner_;
 };
 
 /* @brief Applies the bounded-convection Sp diagonal correction,
@@ -90,16 +95,25 @@ private:
  * physical-boundary and processor-boundary faces to an already-assembled
  * linear system.
  */
-template<typename FieldValueType, typename AssemblyType = FieldValueType>
+template<
+    typename FieldValueType,
+    typename AssemblyType = FieldValueType,
+    typename FluxType = scalar>
 void applyBoundedDivDiagonal(
     la::LinearSystem<AssemblyType, FieldValueType>& ls,
-    const SurfaceField<scalar>& faceFlux,
+    const SurfaceField<FluxType>& faceFlux,
     const UnstructuredMesh& mesh,
-    const dsl::Coeff scaling
+    const dsl::CoeffFor<FieldValueType> scaling
 );
 
 extern template class BoundedDiv<scalar>;
 extern template class BoundedDiv<Vec3>;
 extern template class BoundedDiv<Vec3, scalar>;
+extern template class BoundedDiv<ad::Scalar>;
+extern template class BoundedDiv<ad::Vec3>;
+extern template class BoundedDiv<ad::Vec3, ad::Scalar>;
+extern template class BoundedDiv<ad::Scalar, ad::Scalar, ad::Scalar>;
+extern template class BoundedDiv<ad::Vec3, ad::Vec3, ad::Scalar>;
+extern template class BoundedDiv<ad::Vec3, ad::Scalar, ad::Scalar>;
 
 } // namespace NeoN::finiteVolume::cellCentred

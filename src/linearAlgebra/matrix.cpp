@@ -3,6 +3,8 @@
 // SPDX-License-Identifier: MIT
 
 #include "NeoN/core/primitives/vec3.hpp" // for Vec3
+#include "NeoN/ad/scalar.hpp"
+#include "NeoN/ad/vec3.hpp"
 #include "NeoN/core/primitives/label.hpp"
 #include "NeoN/core/parallelAlgorithms.hpp"
 #include "NeoN/linearAlgebra/matrix.hpp"
@@ -348,5 +350,7 @@ void scaledInverseDiag(
 
 NN_DECLARE_MATRIX(scalar, localIdx);
 NN_DECLARE_MATRIX(Vec3, localIdx);
+NN_DECLARE_MATRIX(ad::Scalar, localIdx);
+NN_DECLARE_MATRIX(ad::Vec3, localIdx);
 
 }

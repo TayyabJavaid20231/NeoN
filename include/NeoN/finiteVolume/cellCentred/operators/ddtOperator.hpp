@@ -50,12 +50,12 @@ public:
      *        The scalar diagonal entry scales every rhs component equally.
      */
     template<typename F = ValueType>
-        requires(!std::is_same_v<F, scalar>)
-    void implicitOperation(la::LinearSystem<scalar, ValueType>& ls, scalar, scalar dt) const;
+        requires(!std::is_same_v<F, ScalarComponentType<ValueType>>)
+    void implicitOperation(la::LinearSystem<ScalarComponentType<ValueType>, ValueType>& ls, scalar, scalar dt) const;
 
-    void bdf1KernelScalarMtx(la::LinearSystem<scalar, ValueType>& ls, scalar t, scalar dt) const;
+    void bdf1KernelScalarMtx(la::LinearSystem<ScalarComponentType<ValueType>, ValueType>& ls, scalar t, scalar dt) const;
 
-    void bdf2KernelScalarMtx(la::LinearSystem<scalar, ValueType>& ls, scalar t, scalar dt) const;
+    void bdf2KernelScalarMtx(la::LinearSystem<ScalarComponentType<ValueType>, ValueType>& ls, scalar t, scalar dt) const;
 
     DdtScheme scheme() const noexcept { return scheme_; }
 

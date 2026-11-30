@@ -5,6 +5,9 @@
 #pragma once
 
 #include "NeoN/core/dictionary.hpp"
+#include "NeoN/ad/vec3.hpp"
+#include "NeoN/ad/tensor.hpp"
+#include "NeoN/ad/symmTensor.hpp"
 #include "NeoN/core/primitives/tensor.hpp"
 #include "NeoN/core/primitives/symmTensor.hpp"
 #include "NeoN/mesh/unstructured/unstructuredMesh.hpp"
@@ -150,5 +153,57 @@ template class fvcc::surfaceBoundary::Empty<Vec3>;
 
 template class fvcc::surfaceBoundary::Symmetry<scalar>;
 template class fvcc::surfaceBoundary::Symmetry<Vec3>;
+
+
+template class fvcc::VolumeBoundaryFactory<ad::Scalar>;
+template class fvcc::VolumeBoundaryFactory<ad::Vec3>;
+template class fvcc::VolumeBoundaryFactory<ad::Tensor>;
+template class fvcc::VolumeBoundaryFactory<ad::SymmTensor>;
+template class fvcc::SurfaceBoundaryFactory<ad::Scalar>;
+template class fvcc::SurfaceBoundaryFactory<ad::Vec3>;
+template class fvcc::SurfaceBoundaryFactory<ad::Tensor>;
+template class fvcc::SurfaceBoundaryFactory<ad::SymmTensor>;
+template class fvcc::volumeBoundary::Calculated<ad::Scalar>;
+template class fvcc::volumeBoundary::Calculated<ad::Vec3>;
+template class fvcc::volumeBoundary::Calculated<ad::Tensor>;
+template class fvcc::volumeBoundary::Calculated<ad::SymmTensor>;
+template class fvcc::volumeBoundary::FixedValue<ad::Scalar>;
+template class fvcc::volumeBoundary::FixedValue<ad::Vec3>;
+template class fvcc::volumeBoundary::FixedValue<ad::Tensor>;
+template class fvcc::volumeBoundary::FixedValue<ad::SymmTensor>;
+template class fvcc::volumeBoundary::Empty<ad::Scalar>;
+template class fvcc::volumeBoundary::Empty<ad::Vec3>;
+template class fvcc::volumeBoundary::Empty<ad::Tensor>;
+template class fvcc::volumeBoundary::Empty<ad::SymmTensor>;
+template class fvcc::volumeBoundary::Symmetry<ad::Scalar>;
+template class fvcc::volumeBoundary::Symmetry<ad::Vec3>;
+template class fvcc::volumeBoundary::FixedGradient<ad::Scalar>;
+template class fvcc::volumeBoundary::FixedGradient<ad::Vec3>;
+template class fvcc::volumeBoundary::FixedGradient<ad::Tensor>;
+template class fvcc::volumeBoundary::FixedGradient<ad::SymmTensor>;
+template class fvcc::volumeBoundary::Extrapolated<ad::Scalar>;
+template class fvcc::volumeBoundary::Extrapolated<ad::Vec3>;
+template class fvcc::volumeBoundary::Extrapolated<ad::Tensor>;
+template class fvcc::volumeBoundary::Extrapolated<ad::SymmTensor>;
+template class fvcc::volumeBoundary::Slip<ad::Scalar>;
+template class fvcc::volumeBoundary::Slip<ad::Vec3>;
+template class fvcc::volumeBoundary::InletOutlet<ad::Scalar>;
+template class fvcc::volumeBoundary::InletOutlet<ad::Vec3>;
+template class fvcc::volumeBoundary::InletOutlet<ad::Tensor>;
+template class fvcc::volumeBoundary::InletOutlet<ad::SymmTensor>;
+template class fvcc::surfaceBoundary::Calculated<ad::Scalar>;
+template class fvcc::surfaceBoundary::Calculated<ad::Vec3>;
+template class fvcc::surfaceBoundary::Calculated<ad::Tensor>;
+template class fvcc::surfaceBoundary::Calculated<ad::SymmTensor>;
+template class fvcc::surfaceBoundary::FixedValue<ad::Scalar>;
+template class fvcc::surfaceBoundary::FixedValue<ad::Vec3>;
+template class fvcc::surfaceBoundary::FixedValue<ad::Tensor>;
+template class fvcc::surfaceBoundary::FixedValue<ad::SymmTensor>;
+template class fvcc::surfaceBoundary::Empty<ad::Scalar>;
+template class fvcc::surfaceBoundary::Empty<ad::Vec3>;
+template class fvcc::surfaceBoundary::Empty<ad::Tensor>;
+template class fvcc::surfaceBoundary::Empty<ad::SymmTensor>;
+template class fvcc::surfaceBoundary::Symmetry<ad::Scalar>;
+template class fvcc::surfaceBoundary::Symmetry<ad::Vec3>;
 
 }

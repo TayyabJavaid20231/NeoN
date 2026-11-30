@@ -1,0 +1,13 @@
+{
+  "nx": 32,
+  "ny": 32,
+  "heat_source": 20.0,
+  "reference_k": 5.0,
+  "initial_k": 1.244740628223838,
+  "fitted_k": 4.999584742540356,
+  "final_loss": 9.428300337645685e-11,
+  "loss_tolerance": 1e-10,
+  "active_evaluations": 70,
+  "stop_reason": "loss_tolerance",
+  "converged": true
+}

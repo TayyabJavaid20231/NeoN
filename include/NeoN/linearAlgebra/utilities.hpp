@@ -68,12 +68,18 @@ Vector<localIdx> unpackRowOffs(const Vector<localIdx>& in);
  */
 Vector<scalar> unpackVecValues(const Vector<Vec3>& in);
 
+template<typename T>
+Vector<T> unpackVecValues(const Vector<Vec3T<T>>& in);
+
 /* @brief given a vector [1,2,3,4,5,6,7,8,9] this packs it into [{1,2,3},{4,5,6},{7,8,9}]
  *
  * @param[in] in the vector to duplicate
  * @param[out] out the vector to duplicate
  */
 void packVecValues(const Vector<scalar>& in, Vector<Vec3>& out);
+
+template<typename T>
+void packVecValues(const Vector<T>& in, Vector<Vec3T<T>>& out);
 
 /* @brief given a vector of packed matrix values this returns unpacked matrix values
  * @details
@@ -88,6 +94,11 @@ void packVecValues(const Vector<scalar>& in, Vector<Vec3>& out);
  */
 Vector<scalar> unpackMtxValues(
     const Vector<Vec3>& in, const Vector<localIdx>& rowOffs, const Vector<localIdx>& newRowOffs
+);
+
+template<typename T>
+Vector<T> unpackMtxValues(
+    const Vector<Vec3T<T>>& in, const Vector<localIdx>& rowOffs, const Vector<localIdx>& newRowOffs
 );
 
 

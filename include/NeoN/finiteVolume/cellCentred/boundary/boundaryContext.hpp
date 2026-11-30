@@ -5,6 +5,8 @@
 #pragma once
 
 #include <stdexcept>
+#include <any>
+#include <type_traits>
 #include <string>
 #include <unordered_map>
 
@@ -36,6 +38,50 @@ class BoundaryContext
 {
 public:
 
+    template<typename T>
+    void insert(std::string name, const VolumeField<T>& field)
+    {
+        if constexpr (
+            std::is_same_v<T, scalar> || std::is_same_v<T, Vec3> || std::is_same_v<T, Tensor>
+        )
+            insert(std::move(name), field);
+        else
+            activeVolumes_[std::move(name)] = &field;
+    }
+    template<typename T>
+    void insert(std::string name, const SurfaceField<T>& field)
+    {
+        if constexpr (std::is_same_v<T, scalar>) insert(std::move(name), field);
+        else
+            activeSurfaces_[std::move(name)] = &field;
+    }
+    template<typename T>
+    bool hasSurfaceField(const std::string& name) const
+    {
+        if constexpr (std::is_same_v<T, scalar>) return hasSurfaceScalar(name);
+        auto it = activeSurfaces_.find(name);
+        return it != activeSurfaces_.end()
+            && std::any_cast<const SurfaceField<T>*>(&it->second) != nullptr;
+    }
+    template<typename T>
+    const SurfaceField<T>& surfaceField(const std::string& name) const
+    {
+        if constexpr (std::is_same_v<T, scalar>) return surfaceScalarField(name);
+        else
+            return *std::any_cast<const SurfaceField<T>*>(activeSurfaces_.at(name));
+    }
+    template<typename T>
+    const VolumeField<T>& volumeField(const std::string& name) const
+    {
+        if constexpr (std::is_same_v<T, scalar>) return scalarFieldPtr(name);
+        else if constexpr (std::is_same_v<T, Vec3>)
+            return vectorFieldPtr(name);
+        else if constexpr (std::is_same_v<T, Tensor>)
+            return tensorFieldPtr(name);
+        else
+            return *std::any_cast<const VolumeField<T>*>(activeVolumes_.at(name));
+    }
+
     void insert(std::string name, const VolumeField<scalar>& f);
     void insert(std::string name, const VolumeField<Vec3>& f);
     void insert(std::string name, const VolumeField<Tensor>& f);
@@ -52,6 +98,8 @@ public:
     bool hasSurfaceScalar(const std::string& name) const noexcept;
 
 private:
+
+    std::unordered_map<std::string, std::any> activeVolumes_, activeSurfaces_;
 
     std::unordered_map<std::string, const VolumeField<NeoN::scalar>*> scalarFields_;
     std::unordered_map<std::string, const VolumeField<Vec3>*> vectorFields_;

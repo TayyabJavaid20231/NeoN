@@ -19,10 +19,11 @@ namespace NeoN::finiteVolume::cellCentred
  * @param u The velocity field to check the boundary conditions on.
  * @return bcs The surface boundary vector with updated BC types.
  */
-inline std::vector<SurfaceBoundary<scalar>>
-createFluxCorrBCsFromU(const UnstructuredMesh& mesh, const VolumeField<Vec3>& u)
+template<typename ComponentType>
+inline std::vector<SurfaceBoundary<ComponentType>>
+createFluxCorrBCsFromU(const UnstructuredMesh& mesh, const VolumeField<Vec3T<ComponentType>>& u)
 {
-    std::vector<SurfaceBoundary<scalar>> bcs;
+    std::vector<SurfaceBoundary<ComponentType>> bcs;
     const auto& uBCs = u.boundaryConditions();
 
     bcs.reserve(uBCs.size());
@@ -36,7 +37,7 @@ createFluxCorrBCsFromU(const UnstructuredMesh& mesh, const VolumeField<Vec3>& u)
         {
             // Zero correction on U fixedValue patches
             dict.insert("type", std::string("fixedValue"));
-            dict.insert("fixedValue", scalar(0));
+            dict.insert("fixedValue", ComponentType(0));
             bcs.emplace_back(mesh, dict, patchID);
         }
         else

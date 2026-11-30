@@ -15,7 +15,7 @@ namespace NeoN::finiteVolume::cellCentred
 {
 
 
-template<typename ValueType>
+template<typename ValueType, typename CoeffType = scalar>
 class SourceTerm : public dsl::OperatorMixin<VolumeField<ValueType>>
 {
 
@@ -26,7 +26,7 @@ public:
     // Sp: source += scaling * coefficients * field  (implicit or explicit)
     SourceTerm(
         dsl::Operator::Type termType,
-        const VolumeField<scalar>& coefficients,
+        const VolumeField<CoeffType>& coefficients,
         const VolumeField<ValueType>& field
     );
 
@@ -39,6 +39,10 @@ public:
 
     void implicitOperation(la::LinearSystem<ValueType>& ls) const;
 
+    template<typename F = ValueType>
+        requires(!std::is_same_v<F, ScalarComponentType<ValueType>>)
+    void implicitOperation(la::LinearSystem<ScalarComponentType<ValueType>, ValueType>& ls) const;
+
     void read(const Input&) {}
 
     std::string getName() const { return "sourceTerm"; }
@@ -48,8 +52,11 @@ public:
 
 private:
 
+    template<typename AssemblyType>
+    void assembleImplicit(la::LinearSystem<AssemblyType, ValueType>& ls) const;
+
     // Non-null for Sp mode. Null for Su mode (field_ from mixin IS the coefficient).
-    const VolumeField<scalar>* spCoeff_;
+    const VolumeField<CoeffType>* spCoeff_;
 };
 
 

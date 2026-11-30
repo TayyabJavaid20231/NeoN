@@ -56,17 +56,20 @@ using globalIdx = int64_t;
 using size_t = std::size_t;
 using mpi_label_t = int;
 
-// traits for label
+// Traits for label
 template<>
-KOKKOS_INLINE_FUNCTION localIdx one<localIdx>()
+struct traits<localIdx>
 {
-    return 1;
-};
+    KOKKOS_INLINE_FUNCTION
+    static localIdx one()
+    {
+        return 1;
+    }
 
-template<>
-KOKKOS_INLINE_FUNCTION localIdx zero<localIdx>()
-{
-    return 0;
+    KOKKOS_INLINE_FUNCTION
+    static localIdx zero()
+    {
+        return 0;
+    }
 };
-
 }

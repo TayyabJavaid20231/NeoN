@@ -355,4 +355,61 @@ void scaledInvDiagNegLUx(
     Vector<Vec3>& out
 );
 
+// Shared component-matrix forms for active segregated momentum assembly.
+template<typename C>
+void scaledInverseDiag(
+    const CSRMatrix<C, localIdx>& matrix,
+    const FaceToMatrixAddress& address,
+    const Vector<scalar>& volume,
+    Vector<C>& out
+)
+{
+    NF_ASSERT(matrix.nRows() == volume.size() && out.size() == volume.size(), "Dimension mismatch");
+    const auto m = matrix.view();
+    const auto v = volume.view();
+    auto result = out.view();
+    const auto ma = address.view(matrix.sparsity()->rowOffs().view());
+    parallelFor(
+        matrix.exec(), {0, matrix.nRows()}, NEON_LAMBDA(localIdx row) {
+            result[row] = v[row] / m.values[ma.diagIdx(row)];
+        }
+    );
+}
+
+template<typename C>
+void scaledInvDiagNegLUx(
+    const CSRMatrix<C, localIdx>& matrix,
+    const Vector<Vec3T<C>>& field,
+    const Vector<Vec3T<C>>& rhs,
+    const Vector<scalar>& volume,
+    Vector<C>& inverse,
+    Vector<Vec3T<C>>& out
+)
+{
+    NF_ASSERT(
+        matrix.nRows() == field.size() && rhs.size() == field.size()
+            && volume.size() == field.size() && inverse.size() == field.size()
+            && out.size() == field.size(),
+        "Dimension mismatch"
+    );
+    const auto m = matrix.view();
+    const auto x = field.view(), b = rhs.view();
+    const auto v = volume.view();
+    auto r = inverse.view();
+    auto h = out.view();
+    parallelFor(
+        matrix.exec(), {0, matrix.nRows()}, NEON_LAMBDA(localIdx row) {
+            Vec3T<C> value = zero<Vec3T<C>>();
+            for (localIdx j = m.sparsity.rowOffs[row]; j < m.sparsity.rowOffs[row + 1]; ++j)
+            {
+                const auto col = m.sparsity.colIdxs[j];
+                if (col == row) r[row] = v[row] / m.values[j];
+                else
+                    value -= m.values[j] * x[col];
+            }
+            h[row] = (value + b[row]) * (r[row] / v[row]);
+        }
+    );
+}
+
 } // namespace NeoN

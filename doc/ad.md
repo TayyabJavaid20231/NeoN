@@ -47,20 +47,64 @@ Struct-of-Array with a hidden derivative dimension (cf. Sacado's Kokkos View
 support) should be **measured before committing** — coalescing behaviour of the
 derivative dimension is where most GPU AD attempts quietly lose 5-10x.
 
-## Blockers found in the current tree
+## Explicit Gauss Laplacian
 
-1. `NeoN::scalar` is a hard typedef in `core/primitives/scalar.hpp`. Operators
-   and fields must be templated on `ValueType` before `Dual` can flow through
-   the FVM stack.
-2. `dsl::Coeff` stores `scalar` and returns `scalar` from `operator[]`. This is
-   the immediate blocker for making a diffusion coefficient a design variable.
-3. `core/primitives/traits.hpp` uses *function* templates. C++ forbids partial
-   specialization of these, so each `Dual<T, N>` instantiation must be
-   registered by hand via `NeoN_DUAL_REGISTER_TRAITS`. The correct fix is to
-   convert the traits to structs, which partially specialize cleanly. That
-   touches every existing primitive and is left out of this MWE.
-4. MPI reductions hardcode `MPI_DOUBLE`; a `Dual` reduction needs a custom
-   datatype and op.
+The explicit `Gauss linear uncorrected` path supports `NeoN::ad::Scalar` for
+`phi`, with either `scalar` or the same dual type for the surface diffusion
+coefficient `gamma`. Mesh geometry and the DSL operator multiplier stay passive.
+Use a dual-valued `phi` even when only `gamma` is active; initialize passive
+values with `D(value)` and seed an active direction with `D(value, slot)`.
+
+```cpp
+using D = NeoN::ad::Scalar;
+// phi is VolumeField<D>; gamma is SurfaceField<D> or SurfaceField<scalar>.
+phi.correctBoundaryConditions();
+auto lap = NeoN::dsl::exp::laplacian(gamma, phi);
+lap.read(NeoN::TokenList({
+    std::string("Gauss"), std::string("linear"), std::string("uncorrected")
+}));
+NeoN::Vector<D> source(phi.exec(), phi.mesh().nCells(), NeoN::zero<D>());
+lap.explicitOperation(source);
+auto host = source.copyToHost();
+// host.view()[i].value() is the primal; .deriv(slot) is its directional derivative.
+```
+
+The factory table belongs to the full `<FieldValueType, AssemblyType, CoeffType>`
+specialization. Selecting `"Gauss"` at runtime chooses a scheme within that
+typed table. The explicit wrapper creates only the same-type strategy and does
+not require a scalar-matrix strategy.
+
+The derivative capacity is a build setting, `NeoN_AD_N_DERIVATIVES`, defaulting
+to 3 to match the three design variables in `forwardSensitivity.cpp`. For eight
+variables, configure and rebuild:
+
+```sh
+cmake -S . -B build -DNeoN_AD_N_DERIVATIVES=8
+cmake --build build
+```
+
+`NeoN::ad::Scalar` aliases `Dual<NeoN::scalar, NeoN::ad::nDerivatives>`. Use it
+with `DesignVariables<NeoN::scalar, NeoN::ad::nDerivatives>` so field values and
+registered design variables share the same type. Capacity is an upper bound:
+a case may declare fewer variables, leaving the remaining derivative slots
+zero.
+
+All explicit AD instantiations use this shared alias. Changing the build setting
+updates Vector, VolumeField, interpolation, gradient, boundary, and Laplacian
+instantiations together. A rebuild is necessary because their template
+definitions live in `.cpp` files. Writing a different `Dual<scalar, N>` in an
+application does not add its specializations to the compiled library. The
+standalone example has its own templated solver and can continue to select
+`nAlpha` directly without a NeoN build.
+
+Implicit AD assembly and corrected AD schemes remain unsupported; distributed
+AD and GPU execution have not been verified.
+
+The primitive traits now use struct specializations, so `one<D>()`, `zero<D>()`,
+and `inv(D)` need no registration macro. Typed DSL coefficients are available as
+`dsl::TypedCoeff<T>`; `dsl::Coeff` aliases the scalar specialization for existing
+operators. Differentiating a DSL multiplier would also require carrying its
+type through the operator mixin and type-erased DSL interfaces.
 
 ## Differentiability audit — not yet done
 
@@ -90,6 +134,14 @@ The `shim/` directory contains a minimal stand-in for `Kokkos_Core.hpp` so the
 example builds with no Kokkos installation. It is never on the include path of a
 normal NeoN build.
 
+The Laplacian regression in
+`test/finiteVolume/cellCentred/operator/laplacianOperator.cpp` checks primal
+values against a scalar reference and an analytic interior result, and checks
+both field and diffusion-coefficient derivatives against central differences
+in every configured derivative slot, using the design-variable registry.
+It also covers passive gamma, boundary contributions, scaling, accumulation,
+copying, and both constructor and `read()` scheme selection.
+
 Unit tests: `test/core/primitives/dual.cpp`, including the shared-leaf diamond
 case — one design variable reaching the functional by two paths. Getting the
 accumulation wrong there yields a partial gradient that looks entirely
@@ -107,10 +159,7 @@ the switches listed above will break it at switching points.
 
 ## Next steps
 
-1. Convert `traits.hpp` to struct traits; remove the registration macro.
-2. Template `dsl::Coeff` on `ValueType`.
-3. Template one operator end-to-end (`gaussGreenLaplacian` is the natural
-   choice) and run the MWE through the real DSL rather than a Thomas solve.
-4. Replace direct differentiation of the solve with the implicit function
-   theorem against Ginkgo — differentiating through solver iterations is both
-   wrong and expensive.
+1. Extend explicit AD to corrected schemes and verify distributed and GPU paths.
+2. Add implicit assembly and solver sensitivities using the implicit function
+   theorem with the existing linear solver.
+3. Carry active DSL multipliers through the operator interfaces when needed.

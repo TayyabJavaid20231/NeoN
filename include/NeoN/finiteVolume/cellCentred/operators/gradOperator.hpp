@@ -53,8 +53,8 @@ public:
      * @param [in,out] ls the linear system to assemble into
      */
     virtual void grad(
-        const VolumeField<scalar>& phi,
-        const dsl::Coeff operatorScaling,
+        const VolumeField<ScalarComponentType<ValueType>>& phi,
+        const dsl::CoeffFor<ValueType> operatorScaling,
         la::LinearSystem<ValueType>& ls
     ) const = 0;
 
@@ -65,7 +65,9 @@ public:
      * @param gradPhi [in,out] - resulting gradient field
      */
     virtual void grad(
-        const VolumeField<scalar>& phi, const dsl::Coeff operatorScaling, Vector<Vec3>& gradPhi
+        const VolumeField<ScalarComponentType<ValueType>>& phi,
+        const dsl::CoeffFor<ValueType> operatorScaling,
+        Vector<ValueType>& gradPhi
     ) const = 0;
 
     /* @brief compute explicit gradient operator and return result
@@ -74,8 +76,10 @@ public:
      * @param operatorScaling [in] - scales operator by a coefficient
      * @return gradPhi - resulting gradient field
      */
-    virtual VolumeField<ValueType>
-    grad(const VolumeField<scalar>& phi, const dsl::Coeff operatorScaling) const = 0;
+    virtual VolumeField<ValueType> grad(
+        const VolumeField<ScalarComponentType<ValueType>>& phi,
+        const dsl::CoeffFor<ValueType> operatorScaling
+    ) const = 0;
 
     /* @brief compute the tensor gradient of a vector field into @p gradU
      *
@@ -88,7 +92,9 @@ public:
      * @param operatorScaling [in] - scales the operator by a coefficient
      */
     virtual void gradTensor(
-        const VolumeField<Vec3>& u, VolumeField<Tensor>& gradU, const dsl::Coeff operatorScaling
+        const VolumeField<ValueType>& u,
+        VolumeField<TensorT<ScalarComponentType<ValueType>>>& gradU,
+        const dsl::CoeffFor<ValueType> operatorScaling
     ) const
     {
         NF_ERROR_EXIT("gradTensor is not implemented for this gradient scheme");
@@ -105,7 +111,7 @@ protected:
 };
 
 template<typename ValueType>
-class GradOperator : public dsl::OperatorMixin<VolumeField<ValueType>, VolumeField<scalar>>
+class GradOperator : public dsl::OperatorMixin<VolumeField<ValueType>, VolumeField<ScalarComponentType<ValueType>>>
 {
 
 public:
@@ -114,42 +120,48 @@ public:
 
     // copy constructor
     GradOperator(const GradOperator& gradOp)
-        : dsl::OperatorMixin<VolumeField<ValueType>, VolumeField<scalar>>(
+        : dsl::OperatorMixin<VolumeField<ValueType>, VolumeField<ScalarComponentType<ValueType>>>(
             gradOp.exec_, gradOp.coeffs_, gradOp.field_, gradOp.type_
         ),
           gradOperatorStrategy_(
               gradOp.gradOperatorStrategy_ ? gradOp.gradOperatorStrategy_->clone() : nullptr
           ) {};
 
-    GradOperator(dsl::Operator::Type termType, const VolumeField<scalar>& phi, const Input& input)
-        : dsl::OperatorMixin<VolumeField<ValueType>, VolumeField<scalar>>(
-            phi.exec(), dsl::Coeff(1.0), phi, termType
-        ),
+    GradOperator(
+        dsl::Operator::Type termType,
+        const VolumeField<ScalarComponentType<ValueType>>& phi,
+        const Input& input
+    )
+        : dsl::OperatorMixin<VolumeField<ValueType>, VolumeField<ScalarComponentType<ValueType>>>(
+              phi.exec(), dsl::CoeffFor<ValueType>(1.0), phi, termType
+          ),
           gradOperatorStrategy_(
               GradOperatorFactory<ValueType>::create(phi.exec(), phi.mesh(), input)
           ) {};
 
     GradOperator(
         dsl::Operator::Type termType,
-        const VolumeField<scalar>& phi,
+        const VolumeField<ScalarComponentType<ValueType>>& phi,
         std::unique_ptr<GradOperatorFactory<ValueType>> gradOperatorStrategy
     )
-        : dsl::OperatorMixin<VolumeField<ValueType>, VolumeField<scalar>>(
-            phi.exec(), dsl::Coeff(1.0), phi, termType
-        ),
+        : dsl::OperatorMixin<VolumeField<ValueType>, VolumeField<ScalarComponentType<ValueType>>>(
+              phi.exec(), dsl::CoeffFor<ValueType>(1.0), phi, termType
+          ),
           gradOperatorStrategy_(std::move(gradOperatorStrategy)) {};
 
-    GradOperator(dsl::Operator::Type termType, const VolumeField<scalar>& phi)
-        : dsl::OperatorMixin<VolumeField<ValueType>, VolumeField<scalar>>(
-            phi.exec(), dsl::Coeff(1.0), phi, termType
-        ),
+    GradOperator(
+        dsl::Operator::Type termType, const VolumeField<ScalarComponentType<ValueType>>& phi
+    )
+        : dsl::OperatorMixin<VolumeField<ValueType>, VolumeField<ScalarComponentType<ValueType>>>(
+              phi.exec(), dsl::CoeffFor<ValueType>(1.0), phi, termType
+          ),
           gradOperatorStrategy_(nullptr) {};
 
 
-    void explicitOperation(Vector<Vec3>& source) const
+    void explicitOperation(Vector<ValueType>& source) const
     {
         NF_ASSERT(gradOperatorStrategy_, "GradOperatorStrategy not initialized");
-        auto tmpsource = Vector<Vec3>(source.exec(), source.size(), zero<Vec3>());
+        auto tmpsource = Vector<ValueType>(source.exec(), source.size(), zero<ValueType>());
         const auto operatorScaling = this->getCoefficient();
         gradOperatorStrategy_->grad(this->getVector(), operatorScaling, tmpsource);
         source += tmpsource;

@@ -60,37 +60,45 @@ public:
 
     ExpressionType optimize(const ExpressionType& expr) const override
     {
-        ExpressionType out(expr);
-
-        // early return if not both operators are present
-        if (!(expr.template hasOperator<Operator::Type::Implicit>("DivOperator")
-              && expr.template hasOperator<Operator::Type::Implicit>("LaplacianOperator")))
+        using ValueType = typename ExpressionType::ExpressionValueType;
+        if constexpr (!std::is_same_v<ScalarComponentType<ValueType>, scalar>)
         {
+            // The fused kernel cannot preserve active coefficients/fluxes and transform terms.
+            return expr;
+        }
+        else
+        {
+            ExpressionType out(expr);
+
+            // early return if not both operators are present
+            if (!(expr.template hasOperator<Operator::Type::Implicit>("DivOperator")
+                  && expr.template hasOperator<Operator::Type::Implicit>("LaplacianOperator")))
+            {
+                return out;
+            }
+
+            auto divOperator =
+                out.template getOperator<SpatialOperator<ValueType>, Operator::Type::Implicit>(
+                       "DivOperator"
+                )
+                    .getConfig();
+            auto lapOperator =
+                out.template getOperator<SpatialOperator<ValueType>, Operator::Type::Implicit>(
+                       "LaplacianOperator"
+                )
+                    .getConfig();
+
+            dsl::SpatialOperator<ValueType> divLapOperator =
+                finiteVolume::cellCentred::GaussGreenDivLaplacian<ValueType>(
+                    expr.exec(), divOperator, lapOperator
+                );
+            out.addOperator(divLapOperator);
+
+            out.template dropOperator<Operator::Type::Implicit>("DivOperator");
+            out.template dropOperator<Operator::Type::Implicit>("LaplacianOperator");
+
             return out;
         }
-
-        using ValueType = typename ExpressionType::ExpressionValueType;
-        auto divOperator =
-            out.template getOperator<SpatialOperator<ValueType>, Operator::Type::Implicit>(
-                   "DivOperator"
-            )
-                .getConfig();
-        auto lapOperator =
-            out.template getOperator<SpatialOperator<ValueType>, Operator::Type::Implicit>(
-                   "LaplacianOperator"
-            )
-                .getConfig();
-
-        dsl::SpatialOperator<ValueType> divLapOperator =
-            finiteVolume::cellCentred::GaussGreenDivLaplacian<ValueType>(
-                expr.exec(), divOperator, lapOperator
-            );
-        out.addOperator(divLapOperator);
-
-        out.template dropOperator<Operator::Type::Implicit>("DivOperator");
-        out.template dropOperator<Operator::Type::Implicit>("LaplacianOperator");
-
-        return out;
     }
 };
 

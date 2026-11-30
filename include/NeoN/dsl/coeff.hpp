@@ -4,75 +4,120 @@
 
 #pragma once
 
+#include "NeoN/core/containerFreeFunctions.hpp"
 #include "NeoN/core/primitives/scalar.hpp"
 #include "NeoN/core/vector/vector.hpp"
 
 namespace NeoN::dsl
 {
 
-/**
- * @class Coeff
- * @brief A class that represents a coefficient for the NeoN dsl.
- *
- * This class stores a single scalar coefficient and optionally view of values.
- * It is used to delay the evaluation of a scalar multiplication with a field to
- * avoid the creation of a temporary field copy.
- * It provides an indexing operator `operator[]` that returns the evaluated value at the specified
- * index.
- */
-class Coeff
+template<typename ValueType>
+class TypedCoeff
 {
+    template<typename>
+    friend class TypedCoeff;
 
 public:
 
-    Coeff();
+    TypedCoeff() : coeff_(1) {}
+    TypedCoeff(ValueType value) : coeff_(value) {}
+    TypedCoeff(const TypedCoeff&) = default;
+    TypedCoeff(ValueType coeff, const Vector<ValueType>& field)
+        : coeff_(coeff), view_(field.view()), hasView_(true)
+    {}
+    TypedCoeff(const Vector<ValueType>& field) : TypedCoeff(ValueType(1), field) {}
 
-    Coeff(scalar value);
+    template<typename U>
+        requires(!std::is_same_v<U, ValueType> && std::is_same_v<U, scalar>
+                 && std::is_constructible_v<ValueType, U>)
+    TypedCoeff(const TypedCoeff<U>& other)
+        : coeff_(other.coeff_), passiveView_(other.view_), hasView_(other.hasView_),
+          passive_(other.hasView_)
+    {}
 
-    Coeff(const Coeff& coeff);
+    template<typename U>
+        requires(
+            !std::is_same_v<U, ValueType> && std::is_same_v<U, scalar>
+            && std::is_constructible_v<ValueType, U>
+        )
+    TypedCoeff(const Vector<U>& field) : TypedCoeff(TypedCoeff<U>(field))
+    {}
 
-    Coeff(scalar coeff, const Vector<scalar>& field);
-
-    Coeff(const Vector<scalar>& field);
-
-    KOKKOS_INLINE_FUNCTION
-    scalar operator[](const localIdx i) const { return (hasView_) ? view_[i] * coeff_ : coeff_; }
-
-    bool hasView();
-
-    View<const scalar> view() const;
-
-    Coeff& operator*=(scalar rhs);
-
-
-    Coeff& operator*=(const Coeff& rhs);
-
+    KOKKOS_INLINE_FUNCTION ValueType operator[](localIdx i) const
+    {
+        if (!hasView_) return coeff_;
+        return (passive_ ? ValueType(passiveView_[i]) : view_[i]) * coeff_;
+    }
+    bool hasView() const { return hasView_; }
+    localIdx size() const { return hasView_ ? (passive_ ? passiveView_.size() : view_.size()) : 1; }
+    View<const ValueType> view() const
+    {
+        NF_ASSERT(!passive_, "Use indexed access for a coefficient backed by a passive view");
+        return view_;
+    }
+    TypedCoeff& operator*=(ValueType rhs)
+    {
+        coeff_ *= rhs;
+        return *this;
+    }
+    TypedCoeff& operator*=(const TypedCoeff& rhs)
+    {
+        if (hasView_ && rhs.hasView_) NF_ERROR_EXIT("Not implemented");
+        if (!hasView_ && rhs.hasView_)
+        {
+            view_ = rhs.view_;
+            passiveView_ = rhs.passiveView_;
+            hasView_ = true;
+            passive_ = rhs.passive_;
+        }
+        coeff_ *= rhs.coeff_;
+        return *this;
+    }
+    [[nodiscard]] friend TypedCoeff operator*(TypedCoeff lhs, const TypedCoeff& rhs)
+    {
+        lhs *= rhs;
+        return lhs;
+    }
 
 private:
 
-    scalar coeff_;
-
-    View<const scalar> view_;
-
-    bool hasView_;
+    ValueType coeff_;
+    View<const ValueType> view_ {};
+    View<const scalar> passiveView_ {};
+    bool hasView_ = false;
+    bool passive_ = false;
 };
 
+template<typename T>
+using CoeffFor = TypedCoeff<ScalarComponentType<T>>;
 
-[[nodiscard]] inline Coeff operator*(const Coeff& lhs, const Coeff& rhs)
-{
-    Coeff result = lhs;
-    result *= rhs;
-    return result;
-}
+// Preserve the scalar DSL interface while allowing typed coefficients.
+using Coeff = TypedCoeff<scalar>;
 
 namespace detail
 {
-/* @brief function to force evaluation to a field, the field will be resized to hold either a
- * single value or the full field
- *
- * @param field to store the result
- */
-void toVector(Coeff& coeff, Vector<scalar>& rhs);
+
+template<typename ValueType>
+void toVector(TypedCoeff<ValueType>& coeff, Vector<ValueType>& rhs)
+{
+    if (coeff.hasView())
+    {
+        rhs.resize(coeff.size());
+        auto rhsView = rhs.view();
+
+        parallelFor(
+            rhs.exec(),
+            rhs.range(),
+            NEON_LAMBDA(const localIdx i) { rhsView[i] = coeff[i]; },
+            "coeffToVector"
+        );
+    }
+    else
+    {
+        rhs.resize(1);
+        fill(rhs, coeff[0]);
+    }
+}
 
 } // namespace detail
 

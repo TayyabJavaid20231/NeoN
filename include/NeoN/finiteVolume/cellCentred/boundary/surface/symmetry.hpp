@@ -15,9 +15,10 @@ namespace NeoN::finiteVolume::cellCentred::surfaceBoundary
 {
 namespace detail
 {
-// Scalar specialization: zero flux at the symmetry plane
+// Scalar components: zero flux at the symmetry plane.
+template<typename T>
 inline void applySymmetry(
-    Field<scalar>& domainVector,
+    Field<T>& domainVector,
     [[maybe_unused]] const UnstructuredMesh&,
     std::pair<size_t, size_t> range
 )
@@ -36,9 +37,10 @@ inline void applySymmetry(
     );
 }
 
-// Vec3 specialization: zero the normal component of the existing face value
+// Vector components: remove the normal component of the face value.
+template<typename T>
 inline void applySymmetry(
-    Field<Vec3>& domainVector, const UnstructuredMesh& mesh, std::pair<size_t, size_t> range
+    Field<Vec3T<T>>& domainVector, const UnstructuredMesh& mesh, std::pair<size_t, size_t> range
 )
 {
     auto [refValueV, valueV, nHatV] = views(
@@ -52,9 +54,9 @@ inline void applySymmetry(
         range,
         NEON_LAMBDA(const localIdx i) {
             const Vec3 n = nHatV[i];
-            const Vec3 v = valueV[i];
-            const scalar vn = v & n;
-            const Vec3 vtan = v - n * vn;
+            const auto v = valueV[i];
+            const auto vn = v & n;
+            const auto vtan = v - n * vn;
 
             refValueV[i] = vtan;
             valueV[i] = vtan;

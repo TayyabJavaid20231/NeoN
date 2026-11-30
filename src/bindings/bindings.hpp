@@ -24,6 +24,7 @@ void registerInputs(nanobind::module_& m);
 void registerCoNum(nanobind::module_& m);
 void registerInitialization(nanobind::module_& m);
 void registerLinearAlgebra(nanobind::module_& m);
+void registerADDiffusion(nanobind::module_& m);
 void registerDSL(nanobind::module_& m);
 
 // Database bindings

@@ -14,6 +14,11 @@
 #include "NeoN/core/view.hpp"
 #include "NeoN/helpers/exceptions.hpp"
 
+#include "NeoN/ad/scalar.hpp"
+#include "NeoN/ad/vec3.hpp"
+#include "NeoN/ad/tensor.hpp"
+#include "NeoN/ad/symmTensor.hpp"
+
 namespace NeoN
 {
 
@@ -22,7 +27,7 @@ template<typename ValueType>
 void scalarMul(Vector<ValueType>& vect, const scalar value)
     requires requires(ValueType a, scalar b) { a* b; }
 {
-    if constexpr (std::is_same_v<ValueType, Vec3> || std::is_same_v<ValueType, Tensor> || std::is_same_v<ValueType, SymmTensor>)
+    if constexpr (std::is_same_v<ValueType, Vec3> || std::is_same_v<ValueType, ad::Vec3> || std::is_same_v<ValueType, Tensor> || std::is_same_v<ValueType, SymmTensor> || std::is_same_v<ValueType, ad::Tensor> || std::is_same_v<ValueType, ad::SymmTensor>)
     {
         auto viewA = vect.view();
         parallelFor(
@@ -121,12 +126,13 @@ void mul(Vector<ValueType>& vect1, const Vector<std::type_identity_t<ValueType>>
     );
 }
 
-template<unsigned int I>
-Vector<scalar> getComponent(const Vector<Vec3>& in)
+template<unsigned int I, typename T>
+Vector<T> getComponent(const Vector<Vec3T<T>>& in)
 {
+    static_assert(I < 3);
     const auto exec = in.exec();
     const auto inV = in.view();
-    auto out = Vector<scalar> {exec, in.size()};
+    auto out = Vector<T> {exec, in.size()};
     auto outV = out.view();
 
     NeoN::parallelFor(
@@ -138,10 +144,15 @@ Vector<scalar> getComponent(const Vector<Vec3>& in)
 template Vector<scalar> getComponent<0>(const Vector<Vec3>&);
 template Vector<scalar> getComponent<1>(const Vector<Vec3>&);
 template Vector<scalar> getComponent<2>(const Vector<Vec3>&);
+template Vector<ad::Scalar> getComponent<0>(const Vector<ad::Vec3>&);
+template Vector<ad::Scalar> getComponent<1>(const Vector<ad::Vec3>&);
+template Vector<ad::Scalar> getComponent<2>(const Vector<ad::Vec3>&);
 
-template<unsigned int I>
-void setComponent(const Vector<scalar>& in, Vector<Vec3>& out)
+template<unsigned int I, typename T>
+void setComponent(const Vector<T>& in, Vector<Vec3T<T>>& out)
 {
+    static_assert(I < 3);
+    NeoN_ASSERT_EQUAL_LENGTH(in, out);
     const auto exec = in.exec();
     const auto inV = in.view();
     auto outV = out.view();
@@ -154,6 +165,9 @@ void setComponent(const Vector<scalar>& in, Vector<Vec3>& out)
 template void setComponent<0>(const Vector<scalar>&, Vector<Vec3>&);
 template void setComponent<1>(const Vector<scalar>&, Vector<Vec3>&);
 template void setComponent<2>(const Vector<scalar>&, Vector<Vec3>&);
+template void setComponent<0>(const Vector<ad::Scalar>&, Vector<ad::Vec3>&);
+template void setComponent<1>(const Vector<ad::Scalar>&, Vector<ad::Vec3>&);
+template void setComponent<2>(const Vector<ad::Scalar>&, Vector<ad::Vec3>&);
 
 template<typename ValueType>
 Vector<ValueType> take(const Vector<ValueType>& in, std::pair<localIdx, localIdx> range)
@@ -188,7 +202,10 @@ Vector<ValueType> take(const Vector<ValueType>& in, std::pair<localIdx, localIdx
 NN_FOR_ALL_INTEGER_TYPES(NN_VECTOR_OPERATOR_INSTANTIATION);
 NN_VECTOR_OPERATOR_INSTANTIATION(float);
 NN_VECTOR_OPERATOR_INSTANTIATION(double);
+
+NN_VECTOR_OPERATOR_INSTANTIATION(ad::Scalar);
 NN_VECTOR_OPERATOR_INSTANTIATION_VEC3(Vec3);
+NN_VECTOR_OPERATOR_INSTANTIATION_VEC3(ad::Vec3);
 
 // Tensor types support +/-/scalarMul but not element-wise mul(Tensor,Tensor)
 #define NN_VECTOR_OPERATOR_INSTANTIATION_TENSOR(Type)                                              \
@@ -200,5 +217,9 @@ NN_VECTOR_OPERATOR_INSTANTIATION_VEC3(Vec3);
 
 NN_VECTOR_OPERATOR_INSTANTIATION_TENSOR(Tensor);
 NN_VECTOR_OPERATOR_INSTANTIATION_TENSOR(SymmTensor);
+NN_VECTOR_OPERATOR_INSTANTIATION_TENSOR(ad::Tensor);
+NN_VECTOR_OPERATOR_INSTANTIATION_TENSOR(ad::SymmTensor);
+template Vector<ad::Tensor> take(const Vector<ad::Tensor>&, std::pair<localIdx, localIdx>);
+template Vector<ad::SymmTensor> take(const Vector<ad::SymmTensor>&, std::pair<localIdx, localIdx>);
 
 } // namespace NeoN

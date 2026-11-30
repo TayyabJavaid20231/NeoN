@@ -5,6 +5,11 @@
 #include "catch2_common.hpp"
 
 #include "NeoN/NeoN.hpp"
+#include "NeoN/ad/scalar.hpp"
+#include "NeoN/ad/vec3.hpp"
+
+#include <algorithm>
+#include <limits>
 
 
 #if NF_WITH_GINKGO
@@ -445,6 +450,266 @@ TEST_CASE("Implicit transform diagonal correction solve - Ginkgo")
         auto stats = solver.solve(ls, x);
         REQUIRE(stats.entries.size() == 3);
         requireAnalytic(x);
+    }
+}
+TEST_CASE("Dual implicit sensitivities - Ginkgo", "[dual][solver]")
+{
+    using Dual = NeoN::ad::Scalar;
+    auto [execName, exec] = GENERATE(allAvailableExecutor());
+    const bool zeroPrimal = GENERATE(false, true);
+    INFO(execName);
+    INFO("zero primal: " << zeroPrimal);
+
+    // Manufactured solution: b(alpha) = A(alpha) x(alpha). This exercises
+    // matrix AND RHS dependence, including off-diagonal matrix derivatives.
+    std::vector<Dual> expected {Dual(1), Dual(2), Dual(-1)};
+    for (int i = 0; i < 3; ++i)
+    {
+        if (zeroPrimal) expected[i].value() = 0;
+        expected[i].deriv(0) = scalar(i - 1);
+        if constexpr (Dual::nDeriv > 1) expected[i].deriv(1) = scalar(2 - i);
+    }
+    std::vector<Dual> values {Dual(4), Dual(-1), Dual(-1), Dual(4), Dual(-1), Dual(-1), Dual(3)};
+    values[0].deriv(0) = 1;
+    values[1].deriv(0) = scalar(0.5);
+    values[2].deriv(0) = scalar(0.5);
+    values[6].deriv(0) = -1;
+    const std::vector<localIdx> cols {0, 1, 0, 1, 2, 1, 2};
+    const std::vector<localIdx> rows {0, 2, 5, 7};
+    std::vector<Dual> rhs(3);
+    for (int row = 0; row < 3; ++row)
+    {
+        for (int entry = rows[row]; entry < rows[row + 1]; ++entry)
+        {
+            rhs[row] += values[entry] * expected[cols[entry]];
+        }
+    }
+
+    NeoN::la::CSRMatrix<Dual, localIdx> matrix(
+        Vector<Dual>(exec, values), Vector<localIdx>(exec, cols),
+        Vector<localIdx>(exec, rows), Dimensions {3, 3}
+    );
+    // Nonzero boundary bookkeeping must not be added a second time by solve().
+    NeoN::la::COOMatrix<Dual, localIdx> boundary(
+        Vector<Dual>(exec, {Dual(7, 0)}), Vector<localIdx>(exec, std::vector<localIdx> {0}),
+        Vector<localIdx>(exec, std::vector<localIdx> {0}), Dimensions {3, 3}
+    );
+    LinearSystem<Dual> system(matrix, Vector<Dual>(exec, rhs), boundary, Vector<Dual>(exec, {Dual(9, 0)}));
+    Dual initial(zeroPrimal ? scalar(0) : scalar(0.25));
+    for (int slot = 0; slot < Dual::nDeriv; ++slot) initial.deriv(slot) = scalar(-0.5);
+    Vector<Dual> x(exec, 3, initial);
+    const scalar tolerance = std::max(scalar(1e-12), scalar(100) * std::numeric_limits<scalar>::epsilon());
+    Solver solver(exec, Dictionary {
+        {"solver", std::string("Ginkgo")}, {"type", std::string("solver::Cg")},
+        {"criteria", Dictionary {{"iteration", 20}, {"relative_residual_norm", tolerance}}}
+    });
+
+    SECTION("Primal and all derivative slots")
+    {
+        const auto stats = solver.solve(system, x);
+        REQUIRE(stats.entries.size() == static_cast<size_t>(1 + Dual::nDeriv));
+        const auto hostX = x.copyToHost();
+        const auto hostMatrix = system.matrix().values().copyToHost();
+        const auto hostRhs = system.rhs().copyToHost();
+        const scalar margin = std::max(scalar(1e-9), scalar(1000) * std::numeric_limits<scalar>::epsilon());
+        for (int i = 0; i < 3; ++i)
+        {
+            CHECK(hostX.view()[i].value() == Catch::Approx(expected[i].value()).margin(margin));
+            CHECK(hostRhs.view()[i].value() == rhs[i].value());
+            for (int slot = 0; slot < Dual::nDeriv; ++slot)
+            {
+                CHECK(hostX.view()[i].deriv(slot) == Catch::Approx(expected[i].deriv(slot)).margin(margin));
+                CHECK(hostRhs.view()[i].deriv(slot) == rhs[i].deriv(slot));
+            }
+        }
+        for (size_t i = 0; i < values.size(); ++i)
+        {
+            CHECK(hostMatrix.view()[i].value() == values[i].value());
+            for (int slot = 0; slot < Dual::nDeriv; ++slot)
+            {
+                CHECK(hostMatrix.view()[i].deriv(slot) == values[i].deriv(slot));
+            }
+        }
+    }
+    SECTION("Reject mismatched solution size")
+    {
+        Vector<Dual> wrongSize(exec, 2, Dual(0));
+        REQUIRE_THROWS_AS(solver.solve(system, wrongSize), NeoN::NeoNException);
+    }
+    SECTION("Reject aliased RHS and solution")
+    {
+        REQUIRE_THROWS_AS(solver.solve(system, system.rhs()), NeoN::NeoNException);
+    }
+    SECTION("Reject off-process entries")
+    {
+        LinearSystem<Dual> distributed(matrix, Vector<Dual>(exec, rhs), boundary, boundary,
+                                       Vector<Dual>(exec, {Dual(9, 0)}));
+        REQUIRE_THROWS_AS(solver.solve(distributed, x), NeoN::NeoNException);
+    }
+}
+TEMPLATE_TEST_CASE(
+    "Vec3 of dual implicit sensitivities - Ginkgo", "[dual][solver]",
+    NeoN::ad::Scalar, NeoN::ad::Vec3
+)
+{
+    using D = NeoN::ad::Scalar;
+    using V = NeoN::ad::Vec3;
+    using M = TestType;
+    auto [execName, exec] = GENERATE(allAvailableExecutor());
+    const bool zeroPrimal = GENERATE(false, true);
+    const bool coupled = GENERATE(false, true);
+    INFO(execName);
+    INFO("zero primal: " << zeroPrimal << ", coupled: " << coupled);
+    std::vector<V> expected {V(1, 2, -1), V(-2, 1, 3), V(3, -1, 2)};
+    for (int row = 0; row < 3; ++row)
+    {
+        for (int c = 0; c < 3; ++c)
+        {
+            if (zeroPrimal) expected[row][c].value() = 0;
+            expected[row][c].deriv(0) = scalar(row - 1) * (c + 1);
+            if constexpr (D::nDeriv > 1) expected[row][c].deriv(1) = scalar(2 - row) * (3 - c);
+        }
+    }
+    const std::vector<scalar> base {4, -1, -1, 4, -1, -1, 3};
+    const std::vector<localIdx> cols {0, 1, 0, 1, 2, 1, 2};
+    const std::vector<localIdx> rows {0, 2, 5, 7};
+    std::vector<M> values;
+    for (size_t entry = 0; entry < base.size(); ++entry)
+    {
+        D coefficient(base[entry]);
+        coefficient.deriv(0) = entry == 1 || entry == 2 ? scalar(0.5) : scalar(0.25);
+        if constexpr (std::is_same_v<M, D>)
+        {
+            values.push_back(coefficient);
+        }
+        else
+        {
+            // Different matrices for x/y/z expose component packing mistakes.
+            values.emplace_back(coefficient, scalar(2) * coefficient, scalar(3) * coefficient);
+        }
+    }
+    std::vector<V> rhs(3);
+    for (int row = 0; row < 3; ++row)
+    {
+        for (int entry = rows[row]; entry < rows[row + 1]; ++entry)
+        {
+            rhs[row] += values[entry] * expected[cols[entry]];
+        }
+    }
+    CSRMatrix<M, localIdx> matrix(
+        Vector<M>(exec, values), Vector<localIdx>(exec, cols),
+        Vector<localIdx>(exec, rows), Dimensions {3, 3}
+    );
+    COOMatrix<M, localIdx> boundary(
+        Vector<M>(exec, 0), Vector<localIdx>(exec, 0), Vector<localIdx>(exec, 0), Dimensions {0, 0}
+    );
+    LinearSystem<M, V> system(matrix, Vector<V>(exec, rhs), boundary, Vector<V>(exec, 0));
+    V initial(zeroPrimal ? scalar(0) : scalar(0.25));
+    for (int c = 0; c < 3; ++c)
+    {
+        for (int slot = 0; slot < D::nDeriv; ++slot) initial[c].deriv(slot) = scalar(-0.5);
+    }
+    Vector<V> x(exec, 3, initial);
+    const scalar tolerance = std::max(scalar(1e-12), scalar(100) * std::numeric_limits<scalar>::epsilon());
+    Solver solver(exec, Dictionary {
+        {"solver", std::string("Ginkgo")}, {"type", std::string("solver::Cg")},
+        {"coupled", coupled},
+        {"criteria", Dictionary {{"iteration", 20}, {"relative_residual_norm", tolerance}}}
+    });
+
+    SECTION("Primal and every component/derivative")
+    {
+        const auto stats = solver.solve(system, x);
+        const size_t entriesPerPass = std::is_same_v<M, V> && coupled ? 1 : 3;
+        REQUIRE(stats.entries.size() == entriesPerPass * (1 + D::nDeriv));
+        const auto host = x.copyToHost();
+        const auto hostRhs = system.rhs().copyToHost();
+        const scalar margin = std::max(scalar(1e-8), scalar(1000) * std::numeric_limits<scalar>::epsilon());
+        for (int row = 0; row < 3; ++row)
+        {
+            for (int c = 0; c < 3; ++c)
+            {
+                CHECK(host.view()[row][c].value() == Catch::Approx(expected[row][c].value()).margin(margin));
+                CHECK(hostRhs.view()[row][c].value() == rhs[row][c].value());
+                for (int slot = 0; slot < D::nDeriv; ++slot)
+                {
+                    CHECK(host.view()[row][c].deriv(slot) == Catch::Approx(expected[row][c].deriv(slot)).margin(margin));
+                    CHECK(hostRhs.view()[row][c].deriv(slot) == rhs[row][c].deriv(slot));
+                }
+            }
+        }
+    }
+    SECTION("Reject invalid size")
+    {
+        Vector<V> wrongSize(exec, 2);
+        REQUIRE_THROWS_AS(solver.solve(system, wrongSize), NeoN::NeoNException);
+    }
+    SECTION("Reject aliased RHS")
+    {
+        REQUIRE_THROWS_AS(solver.solve(system, system.rhs()), NeoN::NeoNException);
+    }
+    SECTION("Reject transform correction without compatible matrix addressing")
+    {
+        (void)system.ensureDiagCmpt();
+        REQUIRE_THROWS_AS(solver.solve(system, x), NeoN::NeoNException);
+    }
+#ifdef NF_WITH_MPI_SUPPORT
+    SECTION("Reject distributed metadata")
+    {
+        system.commPattern().sendCounts = {0};
+        REQUIRE_THROWS_AS(solver.solve(system, x), NeoN::NeoNException);
+    }
+#endif
+}
+
+TEST_CASE("Dual shared-matrix transform correction solve - Ginkgo", "[dual][solver]")
+{
+    using D = NeoN::ad::Scalar;
+    using V = NeoN::ad::Vec3;
+    auto [execName, exec] = GENERATE(allAvailableExecutor());
+    INFO(execName);
+    constexpr localIdx n = 4;
+    auto mesh = NeoN::create1DUniformMesh(exec, n);
+    auto system = NeoN::la::createEmptyLinearSystem<D, V>(mesh);
+    D diagonal(10);
+    V correction(1, 2, 3), source(6, 5, 4);
+    for (int slot = 0; slot < D::nDeriv; ++slot)
+    {
+        diagonal.deriv(slot) = scalar(0.2) * (slot + 1);
+        for (int c = 0; c < 3; ++c)
+        {
+            correction[c].deriv(slot) = scalar(0.05) * (slot + 1) * (c + 1);
+            source[c].deriv(slot) = scalar(0.1) * (slot + 1) * (3 - c);
+        }
+    }
+    auto values = system.matrix().values().view();
+    const auto addresses = system.faceToMatrixAddress()->view(system.matrix().rowOffs().view());
+    NeoN::parallelFor(exec, {0, n}, NEON_LAMBDA(const localIdx row) {
+        values[addresses.diagIdx(row)] = diagonal;
+    });
+    NeoN::fill(system.ensureDiagCmpt(), correction);
+    NeoN::fill(system.rhs(), source);
+    Vector<V> x(exec, n);
+    const scalar tolerance = std::max(scalar(1e-12), scalar(100) * std::numeric_limits<scalar>::epsilon());
+    Solver solver(exec, Dictionary {
+        {"solver", std::string("Ginkgo")}, {"type", std::string("solver::Cg")},
+        {"criteria", Dictionary {{"iteration", 20}, {"relative_residual_norm", tolerance}}}
+    });
+    const auto stats = solver.solve(system, x);
+    REQUIRE(stats.entries.size() == static_cast<size_t>(3 * (1 + D::nDeriv)));
+    const auto host = x.copyToHost();
+    const scalar margin = std::max(scalar(1e-8), scalar(1000) * std::numeric_limits<scalar>::epsilon());
+    for (localIdx row = 0; row < n; ++row)
+    {
+        for (int c = 0; c < 3; ++c)
+        {
+            const D expected = source[c] / (diagonal - correction[c]);
+            REQUIRE(host.view()[row][c].value() == Catch::Approx(expected.value()).margin(margin));
+            for (int slot = 0; slot < D::nDeriv; ++slot)
+            {
+                REQUIRE(host.view()[row][c].deriv(slot) == Catch::Approx(expected.deriv(slot)).margin(margin));
+            }
+        }
     }
 }
 #endif

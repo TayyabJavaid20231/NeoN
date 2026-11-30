@@ -19,14 +19,14 @@ void computeLimitedCorrectedFaceNormalGrad(
     SurfaceField<ValueType>& surfaceField
 )
 {
-    if constexpr (std::is_same_v<ValueType, scalar>)
+    if constexpr (std::is_same_v<ValueType, ScalarComponentType<ValueType>>)
     {
         const UnstructuredMesh& mesh = surfaceField.mesh();
         const auto& exec = surfaceField.exec();
 
         // Compute cell-centred gradient via Gauss-Green
-        GaussGreenGrad gradScheme(exec, mesh);
-        VolumeField<Vec3> gradPhi = gradScheme.grad(volField);
+        GaussGreenGradT<ScalarComponentType<ValueType>> gradScheme(exec, mesh);
+        VolumeField<Vec3T<ValueType>> gradPhi = gradScheme.grad(volField);
 
         const auto [owners, neighbors, boundaryFaceOwners] =
             views(mesh.faceOwners(), mesh.faceNeighbors(), mesh.boundaryMesh().faceOwners());
@@ -62,19 +62,21 @@ void computeLimitedCorrectedFaceNormalGrad(
             exec,
             {0, nInternalFaces},
             NEON_LAMBDA(const localIdx facei) {
-                scalar ortho =
+                auto ortho =
                     nonOrthDeltaCoeffs[facei] * (phi[neighbors[facei]] - phi[owners[facei]]);
-                Vec3 interpGrad = weights[facei] * gradPhiV[owners[facei]]
+                auto interpGrad = weights[facei] * gradPhiV[owners[facei]]
                                 + (scalar(1) - weights[facei]) * gradPhiV[neighbors[facei]];
-                scalar corr = corrVec[facei] & interpGrad;
+                auto corr = corrVec[facei] & interpGrad;
 
                 // Limiter: bounds the correction relative to the orthogonal part
-                scalar absCorr = std::abs(corr);
-                scalar limiter =
-                    (absCorr > scalar(0)) ? std::min(
-                        lc * std::abs(ortho) / (oneMinusLc * absCorr + ROOTVSMALL), scalar(1)
-                    )
-                                          : scalar(1);
+                auto absCorr = NeoN::detail::branchAbs(corr);
+                auto limiter = (absCorr > scalar(0))
+                                 ? NeoN::detail::branchMin(
+                                       lc * NeoN::detail::branchAbs(ortho)
+                                           / (oneMinusLc * absCorr + ROOTVSMALL),
+                                       ScalarComponentType<ValueType>(1)
+                                   )
+                                 : scalar(1);
 
                 phif[facei] = ortho + limiter * corr;
             },
@@ -113,16 +115,18 @@ void computeLimitedCorrectedFaceNormalGrad(
                 NEON_LAMBDA(const localIdx procFacei) {
                     auto bcfacei = nBoundaryFaces + procFacei;
                     auto own = boundaryFaceOwners[bcfacei];
-                    scalar ortho = nonOrthDeltaCoeffsB[bcfacei] * (phiBCValue[bcfacei] - phi[own]);
-                    Vec3 interpGrad = weightsB[bcfacei] * gradPhiV[own]
+                    auto ortho = nonOrthDeltaCoeffsB[bcfacei] * (phiBCValue[bcfacei] - phi[own]);
+                    auto interpGrad = weightsB[bcfacei] * gradPhiV[own]
                                     + (scalar(1) - weightsB[bcfacei]) * gradNeiV[bcfacei];
-                    scalar corr = corrVecB[bcfacei] & interpGrad;
-                    scalar absCorr = std::abs(corr);
-                    scalar limiter =
-                        (absCorr > scalar(0)) ? std::min(
-                            lc * std::abs(ortho) / (oneMinusLc * absCorr + ROOTVSMALL), scalar(1)
-                        )
-                                              : scalar(1);
+                    auto corr = corrVecB[bcfacei] & interpGrad;
+                    auto absCorr = NeoN::detail::branchAbs(corr);
+                    auto limiter = (absCorr > scalar(0))
+                                     ? NeoN::detail::branchMin(
+                                           lc * NeoN::detail::branchAbs(ortho)
+                                               / (oneMinusLc * absCorr + ROOTVSMALL),
+                                           ScalarComponentType<ValueType>(1)
+                                       )
+                                     : scalar(1);
                     phifB[bcfacei] = ortho + limiter * corr;
                 },
                 "computeLimitedCorrectedFaceNormalGradProcBoundary"
@@ -130,13 +134,14 @@ void computeLimitedCorrectedFaceNormalGrad(
         }
 #endif
     }
-    else if constexpr (std::is_same_v<ValueType, Vec3>)
+    else if constexpr (NeoN::detail::isVec3T<ValueType>)
     {
         const UnstructuredMesh& mesh = surfaceField.mesh();
         const auto& exec = surfaceField.exec();
 
-        GaussGreenGrad gradScheme(exec, mesh);
-        VolumeField<Tensor> gradPhi = gradScheme.gradTensor(volField);
+        GaussGreenGradT<ScalarComponentType<ValueType>> gradScheme(exec, mesh);
+        VolumeField<TensorT<ScalarComponentType<ValueType>>> gradPhi =
+            gradScheme.gradTensor(volField);
 
         const auto [owners, neighbors, boundaryFaceOwners] =
             views(mesh.faceOwners(), mesh.faceNeighbors(), mesh.boundaryMesh().faceOwners());
@@ -172,18 +177,20 @@ void computeLimitedCorrectedFaceNormalGrad(
             exec,
             {0, nInternalFaces},
             NEON_LAMBDA(const localIdx facei) {
-                Vec3 ortho =
+                auto ortho =
                     nonOrthDeltaCoeffs[facei] * (phi[neighbors[facei]] - phi[owners[facei]]);
-                Tensor interpGrad = weights[facei] * gradPhiV[owners[facei]]
-                                  + (scalar(1) - weights[facei]) * gradPhiV[neighbors[facei]];
-                Vec3 corr = interpGrad & corrVec[facei];
+                auto interpGrad = weights[facei] * gradPhiV[owners[facei]]
+                                + (scalar(1) - weights[facei]) * gradPhiV[neighbors[facei]];
+                auto corr = interpGrad & corrVec[facei];
 
                 // Limiter on the magnitudes — bounds the correction relative to the orthogonal part
-                scalar absCorr = mag(corr);
-                scalar limiter =
-                    (absCorr > scalar(0))
-                        ? std::min(lc * mag(ortho) / (oneMinusLc * absCorr + ROOTVSMALL), scalar(1))
-                        : scalar(1);
+                auto absCorr = mag(corr);
+                auto limiter = (absCorr > scalar(0))
+                                 ? NeoN::detail::branchMin(
+                                       lc * mag(ortho) / (oneMinusLc * absCorr + ROOTVSMALL),
+                                       ScalarComponentType<ValueType>(1)
+                                   )
+                                 : scalar(1);
 
                 phif[facei] = ortho + limiter * corr;
             },
@@ -220,16 +227,17 @@ void computeLimitedCorrectedFaceNormalGrad(
                 NEON_LAMBDA(const localIdx procFacei) {
                     auto bcfacei = nBoundaryFaces + procFacei;
                     auto own = boundaryFaceOwners[bcfacei];
-                    Vec3 ortho = nonOrthDeltaCoeffsB[bcfacei] * (phiBCValue[bcfacei] - phi[own]);
-                    Tensor interpGrad = weightsB[bcfacei] * gradPhiV[own]
-                                      + (scalar(1) - weightsB[bcfacei]) * gradNeiV[bcfacei];
-                    Vec3 corr = interpGrad & corrVecB[bcfacei];
-                    scalar absCorr = mag(corr);
-                    scalar limiter =
-                        (absCorr > scalar(0)) ? std::min(
-                            lc * mag(ortho) / (oneMinusLc * absCorr + ROOTVSMALL), scalar(1)
-                        )
-                                              : scalar(1);
+                    auto ortho = nonOrthDeltaCoeffsB[bcfacei] * (phiBCValue[bcfacei] - phi[own]);
+                    auto interpGrad = weightsB[bcfacei] * gradPhiV[own]
+                                    + (scalar(1) - weightsB[bcfacei]) * gradNeiV[bcfacei];
+                    auto corr = interpGrad & corrVecB[bcfacei];
+                    auto absCorr = mag(corr);
+                    auto limiter = (absCorr > scalar(0))
+                                     ? NeoN::detail::branchMin(
+                                           lc * mag(ortho) / (oneMinusLc * absCorr + ROOTVSMALL),
+                                           ScalarComponentType<ValueType>(1)
+                                       )
+                                     : scalar(1);
                     phifB[bcfacei] = ortho + limiter * corr;
                 },
                 "computeLimitedCorrectedFaceNormalGradProcBoundaryVec3"
@@ -245,6 +253,8 @@ void computeLimitedCorrectedFaceNormalGrad(
 
 NF_DECLARE_COMPUTE_LIMITED_CORRECTED_FNG(scalar);
 NF_DECLARE_COMPUTE_LIMITED_CORRECTED_FNG(Vec3);
+NF_DECLARE_COMPUTE_LIMITED_CORRECTED_FNG(ad::Scalar);
+NF_DECLARE_COMPUTE_LIMITED_CORRECTED_FNG(ad::Vec3);
 
 template<typename ValueType>
 void computeLimitedCorrectionTerm(
@@ -254,13 +264,13 @@ void computeLimitedCorrectionTerm(
     SurfaceField<ValueType>& corrField
 )
 {
-    if constexpr (std::is_same_v<ValueType, scalar>)
+    if constexpr (std::is_same_v<ValueType, ScalarComponentType<ValueType>>)
     {
         const UnstructuredMesh& mesh = corrField.mesh();
         const auto& exec = corrField.exec();
 
-        GaussGreenGrad gradScheme(exec, mesh);
-        VolumeField<Vec3> gradPhi = gradScheme.grad(volField);
+        GaussGreenGradT<ScalarComponentType<ValueType>> gradScheme(exec, mesh);
+        VolumeField<Vec3T<ValueType>> gradPhi = gradScheme.grad(volField);
 
         const auto [owners, neighbors] = views(mesh.faceOwners(), mesh.faceNeighbors());
 
@@ -281,18 +291,20 @@ void computeLimitedCorrectionTerm(
             exec,
             {0, nInternalFaces},
             NEON_LAMBDA(const localIdx facei) {
-                scalar ortho =
+                auto ortho =
                     nonOrthDeltaCoeffs[facei] * (phi[neighbors[facei]] - phi[owners[facei]]);
-                Vec3 interpGrad = weights[facei] * gradPhiV[owners[facei]]
+                auto interpGrad = weights[facei] * gradPhiV[owners[facei]]
                                 + (scalar(1) - weights[facei]) * gradPhiV[neighbors[facei]];
-                scalar corr = corrVec[facei] & interpGrad;
+                auto corr = corrVec[facei] & interpGrad;
 
-                scalar absCorr = std::abs(corr);
-                scalar limiter =
-                    (absCorr > scalar(0)) ? std::min(
-                        lc * std::abs(ortho) / (oneMinusLc * absCorr + ROOTVSMALL), scalar(1)
-                    )
-                                          : scalar(1);
+                auto absCorr = NeoN::detail::branchAbs(corr);
+                auto limiter = (absCorr > scalar(0))
+                                 ? NeoN::detail::branchMin(
+                                       lc * NeoN::detail::branchAbs(ortho)
+                                           / (oneMinusLc * absCorr + ROOTVSMALL),
+                                       ScalarComponentType<ValueType>(1)
+                                   )
+                                 : scalar(1);
 
                 corrf[facei] = limiter * corr;
             },
@@ -304,13 +316,14 @@ void computeLimitedCorrectionTerm(
         // change that iterates boundary faces reads a defined value.
         NeoN::fill(corrField.boundaryData().value(), zero<ValueType>());
     }
-    else if constexpr (std::is_same_v<ValueType, Vec3>)
+    else if constexpr (NeoN::detail::isVec3T<ValueType>)
     {
         const UnstructuredMesh& mesh = corrField.mesh();
         const auto& exec = corrField.exec();
 
-        GaussGreenGrad gradScheme(exec, mesh);
-        VolumeField<Tensor> gradPhi = gradScheme.gradTensor(volField);
+        GaussGreenGradT<ScalarComponentType<ValueType>> gradScheme(exec, mesh);
+        VolumeField<TensorT<ScalarComponentType<ValueType>>> gradPhi =
+            gradScheme.gradTensor(volField);
 
         const auto [owners, neighbors] = views(mesh.faceOwners(), mesh.faceNeighbors());
 
@@ -331,17 +344,19 @@ void computeLimitedCorrectionTerm(
             exec,
             {0, nInternalFaces},
             NEON_LAMBDA(const localIdx facei) {
-                Vec3 ortho =
+                auto ortho =
                     nonOrthDeltaCoeffs[facei] * (phi[neighbors[facei]] - phi[owners[facei]]);
-                Tensor interpGrad = weights[facei] * gradPhiV[owners[facei]]
-                                  + (scalar(1) - weights[facei]) * gradPhiV[neighbors[facei]];
-                Vec3 corr = interpGrad & corrVec[facei];
+                auto interpGrad = weights[facei] * gradPhiV[owners[facei]]
+                                + (scalar(1) - weights[facei]) * gradPhiV[neighbors[facei]];
+                auto corr = interpGrad & corrVec[facei];
 
-                scalar absCorr = mag(corr);
-                scalar limiter =
-                    (absCorr > scalar(0))
-                        ? std::min(lc * mag(ortho) / (oneMinusLc * absCorr + ROOTVSMALL), scalar(1))
-                        : scalar(1);
+                auto absCorr = mag(corr);
+                auto limiter = (absCorr > scalar(0))
+                                 ? NeoN::detail::branchMin(
+                                       lc * mag(ortho) / (oneMinusLc * absCorr + ROOTVSMALL),
+                                       ScalarComponentType<ValueType>(1)
+                                   )
+                                 : scalar(1);
 
                 corrf[facei] = limiter * corr;
             },
@@ -358,5 +373,7 @@ void computeLimitedCorrectionTerm(
 
 NF_DECLARE_COMPUTE_LIMITED_CORRECTION_TERM(scalar);
 NF_DECLARE_COMPUTE_LIMITED_CORRECTION_TERM(Vec3);
+NF_DECLARE_COMPUTE_LIMITED_CORRECTION_TERM(ad::Scalar);
+NF_DECLARE_COMPUTE_LIMITED_CORRECTION_TERM(ad::Vec3);
 
 } // namespace NeoN

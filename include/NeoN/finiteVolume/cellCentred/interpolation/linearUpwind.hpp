@@ -27,7 +27,7 @@ namespace detail
 ** a scalar field has a Vec3 gradient, a Vec3 field has a Tensor gradient.
 */
 template<typename ValueType>
-struct LinearUpwindGradType;
+struct LinearUpwindGradType { using type = Vec3T<ValueType>; };
 
 template<>
 struct LinearUpwindGradType<scalar>
@@ -35,10 +35,10 @@ struct LinearUpwindGradType<scalar>
     using type = Vec3;
 };
 
-template<>
-struct LinearUpwindGradType<Vec3>
+template<typename T>
+struct LinearUpwindGradType<Vec3T<T>>
 {
-    using type = Tensor;
+    using type = TensorT<T>;
 };
 
 } // namespace detail
@@ -62,10 +62,10 @@ struct LinearUpwindGradType<Vec3>
 ** @param faceDeltaNeighbour Cf - C_neighbour per internal face (from the geometry scheme)
 ** @param dst the target surface field
 */
-template<typename ValueType>
+template<typename ValueType, typename FluxType = scalar>
 void computeLinearUpwindInterpolation(
     const VolumeField<ValueType>& src,
-    const SurfaceField<scalar>& flux,
+    const SurfaceField<FluxType>& flux,
     const SurfaceField<Vec3>& faceDeltaOwner,
     const SurfaceField<Vec3>& faceDeltaNeighbour,
     SurfaceField<ValueType>& dst
@@ -79,20 +79,22 @@ void computeLinearUpwindInterpolation(
 ** @pre src.correctBoundaryConditions() must have been called by the caller so that
 **      processor-boundary ghost values are up to date before the gradient is computed.
 */
-template<typename ValueType>
+template<typename ValueType, typename FluxType = scalar>
 void computeLinearUpwindCorrection(
     const VolumeField<ValueType>& src,
-    const SurfaceField<scalar>& flux,
+    const SurfaceField<FluxType>& flux,
     const SurfaceField<Vec3>& faceDeltaOwner,
     const SurfaceField<Vec3>& faceDeltaNeighbour,
     SurfaceField<ValueType>& dst
 );
 
-template<typename ValueType>
+template<typename ValueType, typename FluxType = scalar>
 class LinearUpwind :
-    public SurfaceInterpolationFactory<ValueType>::template Register<LinearUpwind<ValueType>>
+    public SurfaceInterpolationFactory<ValueType, FluxType>::template Register<
+        LinearUpwind<ValueType, FluxType>>
 {
-    using Base = SurfaceInterpolationFactory<ValueType>::template Register<LinearUpwind<ValueType>>;
+    using Base = SurfaceInterpolationFactory<ValueType, FluxType>::template Register<
+        LinearUpwind<ValueType, FluxType>>;
 
 public:
 
@@ -122,7 +124,7 @@ public:
     }
 
     void interpolate(
-        const SurfaceField<scalar>& flux,
+        const SurfaceField<FluxType>& flux,
         const VolumeField<ValueType>& src,
         SurfaceField<ValueType>& dst
     ) const override
@@ -140,7 +142,7 @@ public:
     }
 
     void weight(
-        const SurfaceField<scalar>& faceFlux,
+        const SurfaceField<FluxType>& faceFlux,
         const VolumeField<ValueType>& src,
         SurfaceField<scalar>& weights
     ) const override
@@ -152,7 +154,7 @@ public:
     bool corrected() const override { return true; }
 
     void correction(
-        const SurfaceField<scalar>& faceFlux,
+        const SurfaceField<FluxType>& faceFlux,
         const VolumeField<ValueType>& src,
         SurfaceField<ValueType>& corr
     ) const override
@@ -166,7 +168,7 @@ public:
         );
     }
 
-    std::unique_ptr<SurfaceInterpolationFactory<ValueType>> clone() const override
+    std::unique_ptr<SurfaceInterpolationFactory<ValueType, FluxType>> clone() const override
     {
         return std::make_unique<LinearUpwind>(*this);
     }
@@ -202,5 +204,7 @@ namespace fvcc = finiteVolume::cellCentred;
 
 template class fvcc::LinearUpwind<scalar>;
 template class fvcc::LinearUpwind<Vec3>;
+template class fvcc::LinearUpwind<ad::Scalar>;
+template class fvcc::LinearUpwind<ad::Vec3>;
 
 }

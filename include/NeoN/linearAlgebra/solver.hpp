@@ -5,6 +5,8 @@
 #pragma once
 
 #include "NeoN/core/input.hpp"
+#include "NeoN/core/parallelAlgorithms.hpp"
+#include "NeoN/core/primitives/dual.hpp"
 #include "NeoN/core/runtimeSelectionFactory.hpp"
 #include "NeoN/linearAlgebra/linearSystem.hpp"
 
@@ -123,6 +125,241 @@ public:
         return solverInstance_->solve(ls, field);
     }
 
+    /// @brief Solve A x = b and A_0 x_k = b_k - A_k x_0 using the scalar backend.
+    /// Statistics are ordered primal first, followed by each derivative slot.
+    /// Supports local CSR systems; distributed tangents require a halo product.
+    template<int NDeriv>
+    SolverStats solve(
+        const LinearSystem<Dual<scalar, NDeriv>>& ls,
+        Vector<Dual<scalar, NDeriv>>& field
+    ) const
+    {
+        if (ls.exec() != field.exec() || ls.exec() != exec_
+            || field.size() != ls.rhs().size()
+            || ls.matrix().sparsity()->dimension().cols != field.size())
+        {
+            NF_THROW("Dual solve requires a square system and matching solution size/executor");
+        }
+        if (field.data() == ls.rhs().data())
+        {
+            NF_THROW("Dual solve requires separate RHS and solution storage");
+        }
+        if (ls.offDiagonalMatrix().values().size() != 0)
+        {
+            NF_THROW("Dual solve does not yet support off-process matrix contributions");
+        }
+#ifdef NF_WITH_MPI_SUPPORT
+        if (!ls.commPattern().sendCounts.empty())
+        {
+            NF_THROW("Dual solve does not yet support distributed systems");
+        }
+#endif
+        if (ls.diagCmpt())
+        {
+            NF_THROW("Dual scalar solve does not support vector component diagonal corrections");
+        }
+
+        // Share immutable sparsity, but keep all numeric storage separate from ls.
+        LinearSystem<scalar> primalSystem(
+            CSRMatrix<scalar, localIdx>(
+                primalValues(ls.matrix().values()), ls.matrix().sparsity(),
+                ls.faceToMatrixAddress()
+            ),
+            primalValues(ls.rhs()),
+            COOMatrix<scalar, localIdx>(
+                primalValues(ls.offDiagonalMatrix().values()), ls.offDiagonalMatrix().sparsity()
+            ),
+            COOMatrix<scalar, localIdx>(
+                primalValues(ls.boundaryMatrix().values()), ls.boundaryMatrix().sparsity()
+            ),
+            primalValues(ls.boundaryRhs())
+        );
+        auto primalSolution = primalValues(field);
+        auto stats = solve(primalSystem, primalSolution);
+        auto output = field.view();
+        const auto x0 = primalSolution.view();
+        parallelFor(
+            exec_, {0, field.size()},
+            NEON_LAMBDA(const localIdx i) { output[i].value() = x0[i]; },
+            "storeDualPrimalSolution"
+        );
+
+        const auto matrix = ls.matrix().view();
+        const auto rhs = ls.rhs().view();
+        auto tangentRhs = primalSystem.rhs().view();
+        Vector<scalar> tangentSolution(exec_, field.size());
+        auto xk = tangentSolution.view();
+        for (int slot = 0; slot < NDeriv; ++slot)
+        {
+            parallelFor(
+                exec_, {0, field.size()},
+                NEON_LAMBDA(const localIdx row) {
+                    scalar value = rhs[row].deriv(slot);
+                    for (localIdx entry = matrix.sparsity.rowOffs[row];
+                         entry < matrix.sparsity.rowOffs[row + 1]; ++entry)
+                    {
+                        value -= matrix.values[entry].deriv(slot)
+                            * x0[matrix.sparsity.colIdxs[entry]];
+                    }
+                    tangentRhs[row] = value;
+                    xk[row] = output[row].deriv(slot);
+                },
+                "formDualTangentSystem"
+            );
+            // A_0 is unchanged; boundary derivatives are already included in b_k.
+            auto tangentStats = solve(primalSystem, tangentSolution);
+            stats.entries.insert(
+                stats.entries.end(), tangentStats.entries.begin(), tangentStats.entries.end()
+            );
+            parallelFor(
+                exec_, {0, field.size()},
+                NEON_LAMBDA(const localIdx i) { output[i].deriv(slot) = xk[i]; },
+                "storeDualTangentSolution"
+            );
+        }
+        return stats;
+    }
+
+    /// @brief Solve vectors of duals using existing passive Vec3 backend passes.
+    /// Matrix entries may be shared dual scalars or componentwise dual vectors.
+    /// Statistics are grouped by pass (primal, then derivative slots); the number
+    /// of entries per pass follows the selected backend's vector-solve mode.
+    /// Shared matrices also support per-component transform-BC diagonal corrections.
+    /// Distributed systems remain unsupported.
+    template<int NDeriv, typename MatrixValue>
+        requires(
+            std::is_same_v<MatrixValue, Dual<scalar, NDeriv>>
+            || std::is_same_v<MatrixValue, Vec3T<Dual<scalar, NDeriv>>>
+        )
+    SolverStats solve(
+        const LinearSystem<MatrixValue, Vec3T<Dual<scalar, NDeriv>>>& ls,
+        Vector<Vec3T<Dual<scalar, NDeriv>>>& field
+    ) const
+    {
+        if (ls.exec() != field.exec() || ls.exec() != exec_
+            || field.size() != ls.rhs().size()
+            || ls.matrix().sparsity()->dimension().cols != field.size())
+        {
+            NF_THROW("Dual vector solve requires a square system and matching solution size/executor");
+        }
+        if (field.data() == ls.rhs().data())
+        {
+            NF_THROW("Dual vector solve requires separate RHS and solution storage");
+        }
+        if (ls.offDiagonalMatrix().values().size() != 0)
+        {
+            NF_THROW("Dual vector solve does not yet support off-process matrix contributions");
+        }
+#ifdef NF_WITH_MPI_SUPPORT
+        if (!ls.commPattern().sendCounts.empty())
+        {
+            NF_THROW("Dual vector solve does not yet support distributed systems");
+        }
+#endif
+        const bool hasDiagonalCorrection = ls.diagCmpt() && ls.diagCmpt()->size() > 0;
+        if (hasDiagonalCorrection)
+        {
+            if constexpr (!std::is_same_v<MatrixValue, Dual<scalar, NDeriv>>)
+            {
+                NF_THROW("Dual transform-BC corrections require a shared scalar coefficient matrix");
+            }
+            if (ls.diagCmpt()->size() != field.size() || ls.diagCmpt()->exec() != exec_
+                || !ls.faceToMatrixAddress())
+            {
+                NF_THROW("Dual transform-BC corrections require matching size/executor and diagonal addressing");
+            }
+        }
+
+        using PrimalMatrixValue = std::conditional_t<
+            std::is_same_v<MatrixValue, Dual<scalar, NDeriv>>, scalar, Vec3>;
+        LinearSystem<PrimalMatrixValue, Vec3> primalSystem(
+            CSRMatrix<PrimalMatrixValue, localIdx>(
+                primalValues(ls.matrix().values()), ls.matrix().sparsity(),
+                ls.faceToMatrixAddress()
+            ),
+            primalValues(ls.rhs()),
+            COOMatrix<PrimalMatrixValue, localIdx>(
+                primalValues(ls.offDiagonalMatrix().values()), ls.offDiagonalMatrix().sparsity()
+            ),
+            COOMatrix<PrimalMatrixValue, localIdx>(
+                primalValues(ls.boundaryMatrix().values()), ls.boundaryMatrix().sparsity()
+            ),
+            primalValues(ls.boundaryRhs())
+        );
+        if (hasDiagonalCorrection)
+        {
+            primalSystem.ensureDiagCmpt() = primalValues(*ls.diagCmpt());
+        }
+        auto primalSolution = primalValues(field);
+        auto stats = solve(primalSystem, primalSolution);
+        auto output = field.view();
+        const auto x0 = primalSolution.view();
+        parallelFor(
+            exec_, {0, field.size()},
+            NEON_LAMBDA(const localIdx i) {
+                for (int c = 0; c < 3; ++c) output[i][c].value() = x0[i][c];
+            },
+            "storeDualVectorPrimalSolution"
+        );
+
+        const auto matrix = ls.matrix().view();
+        const auto rhs = ls.rhs().view();
+        auto tangentRhs = primalSystem.rhs().view();
+        Vector<Vec3> tangentSolution(exec_, field.size());
+        auto xk = tangentSolution.view();
+        const auto diagonalCorrection = ls.diagCmpt()
+            ? ls.diagCmpt()->view() : View<Vec3T<Dual<scalar, NDeriv>>> {};
+        for (int slot = 0; slot < NDeriv; ++slot)
+        {
+            parallelFor(
+                exec_, {0, field.size()},
+                NEON_LAMBDA(const localIdx row) {
+                    Vec3 value;
+                    for (int c = 0; c < 3; ++c)
+                    {
+                        value[c] = rhs[row][c].deriv(slot);
+                        xk[row][c] = output[row][c].deriv(slot);
+                        // The backend solves (A - diag(D_c)) x_c = b_c.
+                        if (hasDiagonalCorrection)
+                        {
+                            value[c] += diagonalCorrection[row][c].deriv(slot) * x0[row][c];
+                        }
+                    }
+                    for (localIdx entry = matrix.sparsity.rowOffs[row];
+                         entry < matrix.sparsity.rowOffs[row + 1]; ++entry)
+                    {
+                        const auto column = matrix.sparsity.colIdxs[entry];
+                        if constexpr (std::is_same_v<PrimalMatrixValue, scalar>)
+                        {
+                            value -= matrix.values[entry].deriv(slot) * x0[column];
+                        }
+                        else
+                        {
+                            for (int c = 0; c < 3; ++c)
+                            {
+                                value[c] -= matrix.values[entry][c].deriv(slot) * x0[column][c];
+                            }
+                        }
+                    }
+                    tangentRhs[row] = value;
+                },
+                "formDualVectorTangentSystem"
+            );
+            auto tangentStats = solve(primalSystem, tangentSolution);
+            stats.entries.insert(
+                stats.entries.end(), tangentStats.entries.begin(), tangentStats.entries.end()
+            );
+            parallelFor(
+                exec_, {0, field.size()},
+                NEON_LAMBDA(const localIdx i) {
+                    for (int c = 0; c < 3; ++c) output[i][c].deriv(slot) = xk[i][c];
+                },
+                "storeDualVectorTangentSolution"
+            );
+        }
+        return stats;
+    }
+
     SolverStats
     solve(const LinearSystem<Vec3, Vec3, CSRMatrix<Vec3, localIdx>>& ls, Vector<Vec3>& field) const
     {
@@ -148,6 +385,36 @@ public:
     }
 
 private:
+
+    template<int NDeriv>
+    static Vector<Vec3> primalValues(const Vector<Vec3T<Dual<scalar, NDeriv>>>& values)
+    {
+        Vector<Vec3> result(values.exec(), values.size());
+        const auto input = values.view();
+        auto output = result.view();
+        parallelFor(
+            values.exec(), {0, values.size()},
+            NEON_LAMBDA(const localIdx i) {
+                for (int c = 0; c < 3; ++c) output[i][c] = input[i][c].value();
+            },
+            "extractDualVectorPrimalValues"
+        );
+        return result;
+    }
+
+    template<int NDeriv>
+    static Vector<scalar> primalValues(const Vector<Dual<scalar, NDeriv>>& values)
+    {
+        Vector<scalar> result(values.exec(), values.size());
+        const auto input = values.view();
+        auto output = result.view();
+        parallelFor(
+            values.exec(), {0, values.size()},
+            NEON_LAMBDA(const localIdx i) { output[i] = input[i].value(); },
+            "extractDualPrimalValues"
+        );
+        return result;
+    }
 
     const Executor exec_;
     std::unique_ptr<SolverFactory> solverInstance_;

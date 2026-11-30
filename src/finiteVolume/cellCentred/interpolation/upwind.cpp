@@ -10,10 +10,10 @@
 namespace NeoN::finiteVolume::cellCentred
 {
 
-template<typename ValueType>
+template<typename ValueType, typename FluxType>
 void computeUpwindInterpolation(
     const VolumeField<ValueType>& src,
-    const SurfaceField<scalar>& flux,
+    const SurfaceField<FluxType>& flux,
     const SurfaceField<scalar>& weights,
     SurfaceField<ValueType>& dst
 )
@@ -74,9 +74,9 @@ void computeUpwindInterpolation(
 }
 
 
-template<typename ValueType>
+template<typename ValueType, typename FluxType>
 void computeUpwindInterpolationWeights(
-    const SurfaceField<scalar>& flux,
+    const SurfaceField<FluxType>& flux,
     const VolumeField<ValueType>& src,
     SurfaceField<scalar>& weights
 )
@@ -123,6 +123,8 @@ void computeUpwindInterpolationWeights(
 
 NF_DECLARE_COMPUTE_IMP_UPW_INT(scalar);
 NF_DECLARE_COMPUTE_IMP_UPW_INT(Vec3);
+NF_DECLARE_COMPUTE_IMP_UPW_INT(ad::Scalar);
+NF_DECLARE_COMPUTE_IMP_UPW_INT(ad::Vec3);
 
 #define NF_DECLARE_COMPUTE_IMP_UPW_INT_W(TYPENAME)                                                 \
     template void computeUpwindInterpolationWeights<                                               \
@@ -130,5 +132,30 @@ NF_DECLARE_COMPUTE_IMP_UPW_INT(Vec3);
 
 NF_DECLARE_COMPUTE_IMP_UPW_INT_W(scalar);
 NF_DECLARE_COMPUTE_IMP_UPW_INT_W(Vec3);
+NF_DECLARE_COMPUTE_IMP_UPW_INT_W(ad::Scalar);
+NF_DECLARE_COMPUTE_IMP_UPW_INT_W(ad::Vec3);
+
+#define NF_ACTIVE_DECLARE_COMPUTE_IMP_UPW_INT(TYPENAME)                                            \
+    template void computeUpwindInterpolation<TYPENAME>(                                            \
+        const VolumeField<TYPENAME>&,                                                              \
+        const SurfaceField<ad::Scalar>&,                                                           \
+        const SurfaceField<scalar>&,                                                               \
+        SurfaceField<TYPENAME>&                                                                    \
+    )
+
+NF_ACTIVE_DECLARE_COMPUTE_IMP_UPW_INT(ad::Scalar);
+NF_ACTIVE_DECLARE_COMPUTE_IMP_UPW_INT(ad::Vec3);
+
+#define NF_ACTIVE_DECLARE_COMPUTE_IMP_UPW_INT_W(TYPENAME)                                          \
+    template void computeUpwindInterpolationWeights<TYPENAME>(                                     \
+        const SurfaceField<ad::Scalar>&, const VolumeField<TYPENAME>&, SurfaceField<scalar>&       \
+    )
+
+NF_ACTIVE_DECLARE_COMPUTE_IMP_UPW_INT_W(ad::Scalar);
+NF_ACTIVE_DECLARE_COMPUTE_IMP_UPW_INT_W(ad::Vec3);
+
+
+template class Upwind<ad::Scalar, ad::Scalar>;
+template class Upwind<ad::Vec3, ad::Scalar>;
 
 } // namespace NeoN

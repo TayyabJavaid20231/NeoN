@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <type_traits>
 #include <Kokkos_Core.hpp> // IWYU pragma: keep
 
 #include "NeoN/core/primitives/scalar.hpp"
@@ -17,19 +18,22 @@ namespace NeoN
 
 
 /**
- * @class SymmTensor
+ * @class SymmTensorT
  * @brief A class for the representation of a symmetric 3x3 tensor
  * @ingroup primitives
  *
  * Upper-triangle storage order: [xx, xy, xz, yy, yz, zz]
  * i.e. data_[0]=xx, data_[1]=xy, data_[2]=xz, data_[3]=yy, data_[4]=yz, data_[5]=zz.
  */
-class SymmTensor
+template<typename ValueType>
+class SymmTensorT
 {
 public:
 
+    using ComponentType = ValueType;
+
     KOKKOS_INLINE_FUNCTION
-    SymmTensor()
+    SymmTensorT()
     {
         for (int k = 0; k < 6; ++k)
         {
@@ -39,7 +43,7 @@ public:
 
     /** @brief Construct scalar-times-identity symmetric tensor */
     KOKKOS_INLINE_FUNCTION
-    explicit SymmTensor(const scalar diag)
+    explicit SymmTensorT(const ValueType diag)
     {
         data_[0] = diag; // xx
         data_[1] = 0.0;  // xy
@@ -50,7 +54,7 @@ public:
     }
 
     KOKKOS_INLINE_FUNCTION
-    SymmTensor(scalar xx, scalar xy, scalar xz, scalar yy, scalar yz, scalar zz)
+    SymmTensorT(ValueType xx, ValueType xy, ValueType xz, ValueType yy, ValueType yz, ValueType zz)
     {
         data_[0] = xx;
         data_[1] = xy;
@@ -60,14 +64,22 @@ public:
         data_[5] = zz;
     }
 
-    KOKKOS_INLINE_FUNCTION scalar* data() { return data_; }
-    KOKKOS_INLINE_FUNCTION const scalar* data() const { return data_; }
+    template<typename U>
+        requires std::is_constructible_v<ValueType, U>
+    KOKKOS_INLINE_FUNCTION
+    explicit(!std::is_convertible_v<U, ValueType>) SymmTensorT(const SymmTensorT<U>& other)
+    {
+        for (size_t i = 0; i < size(); ++i) data_[i] = ValueType(other.data()[i]);
+    }
+
+    KOKKOS_INLINE_FUNCTION ValueType* data() { return data_; }
+    KOKKOS_INLINE_FUNCTION const ValueType* data() const { return data_; }
 
     KOKKOS_INLINE_FUNCTION constexpr size_t size() const { return 6; }
 
     /** @brief Component access — maps (i,j) to the stored upper-triangle */
     KOKKOS_INLINE_FUNCTION
-    scalar operator()(const size_t i, const size_t j) const
+    ValueType operator()(const size_t i, const size_t j) const
     {
         // index map: (0,0)->0, (0,1)->1, (0,2)->2, (1,1)->3, (1,2)->4, (2,2)->5
         // symmetric: (1,0)->(0,1), (2,0)->(0,2), (2,1)->(1,2)
@@ -76,14 +88,14 @@ public:
     }
 
     KOKKOS_INLINE_FUNCTION
-    scalar& operator()(const size_t i, const size_t j)
+    ValueType& operator()(const size_t i, const size_t j)
     {
         static constexpr int lut[3][3] = {{0, 1, 2}, {1, 3, 4}, {2, 4, 5}};
         return data_[lut[i][j]];
     }
 
     KOKKOS_INLINE_FUNCTION
-    bool operator==(const SymmTensor& rhs) const
+    bool operator==(const SymmTensorT& rhs) const
     {
         for (int k = 0; k < 6; ++k)
         {
@@ -92,19 +104,20 @@ public:
         return true;
     }
 
+    template<typename U>
     KOKKOS_INLINE_FUNCTION
-    SymmTensor operator+(const SymmTensor& rhs) const
+    auto operator+(const SymmTensorT<U>& rhs) const
     {
-        SymmTensor res;
+        SymmTensorT<decltype(ValueType{} + U{})> res;
         for (int k = 0; k < 6; ++k)
         {
-            res.data_[k] = data_[k] + rhs.data_[k];
+            res.data()[k] = data_[k] + rhs.data()[k];
         }
         return res;
     }
 
     KOKKOS_INLINE_FUNCTION
-    SymmTensor& operator+=(const SymmTensor& rhs)
+    SymmTensorT& operator+=(const SymmTensorT& rhs)
     {
         for (int k = 0; k < 6; ++k)
         {
@@ -113,19 +126,20 @@ public:
         return *this;
     }
 
+    template<typename U>
     KOKKOS_INLINE_FUNCTION
-    SymmTensor operator-(const SymmTensor& rhs) const
+    auto operator-(const SymmTensorT<U>& rhs) const
     {
-        SymmTensor res;
+        SymmTensorT<decltype(ValueType{} - U{})> res;
         for (int k = 0; k < 6; ++k)
         {
-            res.data_[k] = data_[k] - rhs.data_[k];
+            res.data()[k] = data_[k] - rhs.data()[k];
         }
         return res;
     }
 
     KOKKOS_INLINE_FUNCTION
-    SymmTensor& operator-=(const SymmTensor& rhs)
+    SymmTensorT& operator-=(const SymmTensorT& rhs)
     {
         for (int k = 0; k < 6; ++k)
         {
@@ -134,19 +148,23 @@ public:
         return *this;
     }
 
+    template<typename S>
+        requires(std::is_convertible_v<scalar, S> && requires(ValueType v, S scale) { v * scale; })
     KOKKOS_INLINE_FUNCTION
-    SymmTensor operator*(const scalar s) const
+    auto operator*(const S s) const
     {
-        SymmTensor res;
+        using ScaleType = std::conditional_t<std::is_arithmetic_v<S>, ValueType, S>;
+        const ScaleType scale(s);
+        SymmTensorT<decltype(ValueType{} * ScaleType{})> res;
         for (int k = 0; k < 6; ++k)
         {
-            res.data_[k] = data_[k] * s;
+            res.data()[k] = data_[k] * scale;
         }
         return res;
     }
 
     KOKKOS_INLINE_FUNCTION
-    SymmTensor& operator*=(const scalar s)
+    SymmTensorT& operator*=(const ValueType s)
     {
         for (int k = 0; k < 6; ++k)
         {
@@ -157,44 +175,53 @@ public:
 
     /** @brief Trace: xx + yy + zz */
     KOKKOS_INLINE_FUNCTION
-    scalar trace() const { return data_[0] + data_[3] + data_[5]; }
+    ValueType trace() const { return data_[0] + data_[3] + data_[5]; }
 
     /** @brief Deviatoric part: S - (1/3)*tr(S)*I */
     KOKKOS_INLINE_FUNCTION
-    SymmTensor dev() const
+    SymmTensorT dev() const
     {
-        const scalar tr3 = trace() / scalar(3);
-        return SymmTensor(
+        const ValueType tr3 = trace() / ValueType(3);
+        return SymmTensorT(
             data_[0] - tr3, data_[1], data_[2], data_[3] - tr3, data_[4], data_[5] - tr3
         );
     }
 
     /** @brief dev2: S - (2/3)*tr(S)*I  (used in viscous stress) */
     KOKKOS_INLINE_FUNCTION
-    SymmTensor dev2() const
+    SymmTensorT dev2() const
     {
         // TODO in case of trace returning a float, when NeoN_DEFINE_DP_SCALAR = OFF, this will
         // trigger a compiler warning
-        const scalar tr23 = (2.0 / 3.0) * trace();
-        return SymmTensor(
+        const ValueType tr23 = (2.0 / 3.0) * trace();
+        return SymmTensorT(
             data_[0] - tr23, data_[1], data_[2], data_[3] - tr23, data_[4], data_[5] - tr23
         );
     }
 
 private:
 
-    scalar data_[6];
+    ValueType data_[6];
 };
 
+using SymmTensor = SymmTensorT<scalar>;
 
+template<typename T>
+struct ScalarComponent<SymmTensorT<T>> { using type = T; };
+
+
+
+template<typename S, typename ValueType>
+    requires(std::is_convertible_v<scalar, S> && requires(ValueType v, S scale) { v * scale; })
 KOKKOS_INLINE_FUNCTION
-SymmTensor operator*(const scalar s, const SymmTensor& st) { return st * s; }
+auto operator*(const S s, const SymmTensorT<ValueType>& t) { return t * s; }
 
 /** @brief Symmetric matrix-vector product S·v */
+template<typename ValueType, typename U>
 KOKKOS_INLINE_FUNCTION
-Vec3 operator&(const SymmTensor& s, const Vec3& v)
+auto operator&(const SymmTensorT<ValueType>& s, const Vec3T<U>& v)
 {
-    return Vec3(
+    return Vec3T<decltype(ValueType{} * U{})>(
         s(0, 0) * v[0] + s(0, 1) * v[1] + s(0, 2) * v[2],
         s(1, 0) * v[0] + s(1, 1) * v[1] + s(1, 2) * v[2],
         s(2, 0) * v[0] + s(2, 1) * v[1] + s(2, 2) * v[2]
@@ -202,29 +229,33 @@ Vec3 operator&(const SymmTensor& s, const Vec3& v)
 }
 
 /** @brief Frobenius norm */
+template<typename ValueType>
 KOKKOS_INLINE_FUNCTION
-scalar mag(const SymmTensor& s)
+ValueType mag(const SymmTensorT<ValueType>& s)
 {
     // off-diagonal entries appear twice
-    return Kokkos::sqrt(
+    using Kokkos::sqrt;
+    return sqrt(
         s(0, 0) * s(0, 0) + s(1, 1) * s(1, 1) + s(2, 2) * s(2, 2)
-        + scalar(2) * (s(0, 1) * s(0, 1) + s(0, 2) * s(0, 2) + s(1, 2) * s(1, 2))
+        + ValueType(2) * (s(0, 1) * s(0, 1) + s(0, 2) * s(0, 2) + s(1, 2) * s(1, 2))
     );
 }
 
 /** @brief Frobenius norm squared */
+template<typename ValueType>
 KOKKOS_INLINE_FUNCTION
-scalar magSqr(const SymmTensor& s)
+ValueType magSqr(const SymmTensorT<ValueType>& s)
 {
     return s(0, 0) * s(0, 0) + s(1, 1) * s(1, 1) + s(2, 2) * s(2, 2)
-         + scalar(2) * (s(0, 1) * s(0, 1) + s(0, 2) * s(0, 2) + s(1, 2) * s(1, 2));
+         + ValueType(2) * (s(0, 1) * s(0, 1) + s(0, 2) * s(0, 2) + s(1, 2) * s(1, 2));
 }
 
 /** @brief Symmetric part of a full tensor: ½(T + T^T) */
+template<typename ValueType>
 KOKKOS_INLINE_FUNCTION
-SymmTensor symm(const Tensor& t)
+SymmTensorT<ValueType> symm(const TensorT<ValueType>& t)
 {
-    return SymmTensor(
+    return SymmTensorT<ValueType>(
         t(0, 0),
         0.5 * (t(0, 1) + t(1, 0)),
         0.5 * (t(0, 2) + t(2, 0)),
@@ -235,57 +266,63 @@ SymmTensor symm(const Tensor& t)
 }
 
 /** @brief T + T^T (= 2*symm(T)) as a full tensor */
+template<typename ValueType>
 KOKKOS_INLINE_FUNCTION
-Tensor twoSymm(const Tensor& t)
+TensorT<ValueType> twoSymm(const TensorT<ValueType>& t)
 {
-    return Tensor(
-        scalar(2) * t(0, 0),
+    return TensorT<ValueType>(
+        ValueType(2) * t(0, 0),
         t(0, 1) + t(1, 0),
         t(0, 2) + t(2, 0),
         t(1, 0) + t(0, 1),
-        scalar(2) * t(1, 1),
+        ValueType(2) * t(1, 1),
         t(1, 2) + t(2, 1),
         t(2, 0) + t(0, 2),
         t(2, 1) + t(1, 2),
-        scalar(2) * t(2, 2)
+        ValueType(2) * t(2, 2)
     );
 }
 
 /** @brief T + T^T - (2/3)*tr(T)*I — used for viscous stress */
+template<typename ValueType>
 KOKKOS_INLINE_FUNCTION
-SymmTensor devTwoSymm(const Tensor& t)
+SymmTensorT<ValueType> devTwoSymm(const TensorT<ValueType>& t)
 {
-    const scalar sph = (scalar(2) / scalar(3)) * (t(0, 0) + t(1, 1) + t(2, 2));
-    return SymmTensor(
-        scalar(2) * t(0, 0) - sph,
+    const ValueType sph = (ValueType(2) / ValueType(3)) * (t(0, 0) + t(1, 1) + t(2, 2));
+    return SymmTensorT<ValueType>(
+        ValueType(2) * t(0, 0) - sph,
         t(0, 1) + t(1, 0),
         t(0, 2) + t(2, 0),
-        scalar(2) * t(1, 1) - sph,
+        ValueType(2) * t(1, 1) - sph,
         t(1, 2) + t(2, 1),
-        scalar(2) * t(2, 2) - sph
+        ValueType(2) * t(2, 2) - sph
     );
 }
 
 std::ostream& operator<<(std::ostream& out, const SymmTensor& s);
 
 
-template<>
-KOKKOS_INLINE_FUNCTION SymmTensor zero<SymmTensor>()
+template<typename ValueType>
+struct traits<SymmTensorT<ValueType>>
 {
-    return SymmTensor(0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
-}
+    KOKKOS_INLINE_FUNCTION
+    static SymmTensorT<ValueType> zero()
+    {
+        return SymmTensorT<ValueType>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+    }
 
-template<>
-KOKKOS_INLINE_FUNCTION SymmTensor one<SymmTensor>()
-{
-    return SymmTensor(scalar(1));
-}
+    KOKKOS_INLINE_FUNCTION
+    static SymmTensorT<ValueType> one()
+    {
+        return SymmTensorT<ValueType>(ValueType(1));
+    }
 
-template<>
-KOKKOS_INLINE_FUNCTION SymmTensor inv<SymmTensor>(SymmTensor)
-{
-    return SymmTensor(scalar(1));
-}
+    KOKKOS_INLINE_FUNCTION
+    static SymmTensorT<ValueType> inv(SymmTensorT<ValueType>)
 
+    {
+        return SymmTensorT<ValueType>(ValueType(1));
+    }
+};
 
 } // namespace NeoN

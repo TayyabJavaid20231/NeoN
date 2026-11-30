@@ -6,6 +6,7 @@
 #include "NeoN/core/database/oldTimeCollection.hpp"
 #include "NeoN/finiteVolume/cellCentred/operators/ddtOperator.hpp"
 #include "NeoN/core/dictionary.hpp"
+#include "NeoN/ad/vec3.hpp"
 
 namespace NeoN::finiteVolume::cellCentred
 {
@@ -16,7 +17,9 @@ DdtOperator<ValueType>::~DdtOperator()
 
 template<typename ValueType>
 DdtOperator<ValueType>::DdtOperator(dsl::Operator::Type termType, VolumeField<ValueType>& field)
-    : dsl::OperatorMixin<VolumeField<ValueType>>(field.exec(), dsl::Coeff(1.0), field, termType) {};
+    : dsl::OperatorMixin<VolumeField<ValueType>>(
+          field.exec(), dsl::CoeffFor<ValueType>(1.0), field, termType
+      ) {};
 
 template<typename ValueType>
 void DdtOperator<ValueType>::explicitOperation(Vector<ValueType>& source, scalar, scalar dt) const
@@ -118,7 +121,7 @@ void DdtOperator<ValueType>::implicitOperation(la::LinearSystem<ValueType>& ls, 
 
 template<typename ValueType>
 void DdtOperator<ValueType>::bdf1KernelScalarMtx(
-    la::LinearSystem<scalar, ValueType>& ls, scalar, scalar dt
+    la::LinearSystem<ScalarComponentType<ValueType>, ValueType>& ls, scalar, scalar dt
 ) const
 {
     const auto vol = this->getVector().mesh().cellVolumes().view();
@@ -144,7 +147,7 @@ void DdtOperator<ValueType>::bdf1KernelScalarMtx(
 
 template<typename ValueType>
 void DdtOperator<ValueType>::bdf2KernelScalarMtx(
-    la::LinearSystem<scalar, ValueType>& ls, scalar, scalar dt
+    la::LinearSystem<ScalarComponentType<ValueType>, ValueType>& ls, scalar, scalar dt
 ) const
 {
     const auto vol = this->getVector().mesh().cellVolumes().view();
@@ -176,9 +179,9 @@ void DdtOperator<ValueType>::bdf2KernelScalarMtx(
 
 template<typename ValueType>
 template<typename F>
-    requires(!std::is_same_v<F, scalar>)
+    requires(!std::is_same_v<F, ScalarComponentType<ValueType>>)
 void DdtOperator<ValueType>::implicitOperation(
-    la::LinearSystem<scalar, ValueType>& ls, scalar t, scalar dt
+    la::LinearSystem<ScalarComponentType<ValueType>, ValueType>& ls, scalar t, scalar dt
 ) const
 {
     if (scheme_ == DdtScheme::SteadyState)
@@ -255,11 +258,16 @@ void DdtOperator<ValueType>::read(const Input& input)
 // instantiate the template class
 template class DdtOperator<scalar>;
 template class DdtOperator<Vec3>;
+template class DdtOperator<ad::Scalar>;
+template class DdtOperator<ad::Vec3>;
 
 // The scalar-matrix implicitOperation is a constrained member template (disabled for scalar
 // fields), so it is not covered by the class instantiation above; instantiate it explicitly
 // for the Vec3 segregated vector-solve form.
 template void
 DdtOperator<Vec3>::implicitOperation<Vec3>(la::LinearSystem<scalar, Vec3>&, scalar, scalar) const;
+
+template void DdtOperator<ad::Vec3>::implicitOperation<ad::Vec3>(
+    la::LinearSystem<ad::Scalar, ad::Vec3>&, scalar, scalar) const;
 
 };

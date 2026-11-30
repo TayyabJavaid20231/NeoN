@@ -41,10 +41,10 @@ struct PostAssemblyBase
      *         segregated form override this. A distinct name (rather than an operator() overload)
      *         avoids colliding with the same-type signature when VectorType == scalar. */
     virtual void applyScalarMatrix(la::LinearSystem<
-                                   scalar,
+                                   ScalarComponentType<VectorType>,
                                    VectorType,
-                                   la::CSRMatrix<scalar, IndexType>,
-                                   la::COOMatrix<scalar, IndexType>>&) const {};
+                                   la::CSRMatrix<ScalarComponentType<VectorType>, IndexType>,
+                                   la::COOMatrix<ScalarComponentType<VectorType>, IndexType>>&) const {};
 };
 
 /**
@@ -102,10 +102,10 @@ public:
      *         ValueType reference value (scalar * Vec3 broadcasts), so the same pin applies to
      *         every component of the right-hand side. */
     void applyScalarMatrix(la::LinearSystem<
-                           scalar,
+                           ScalarComponentType<ValueType>,
                            ValueType,
-                           la::CSRMatrix<scalar, IndexType>,
-                           la::COOMatrix<scalar, IndexType>>& ls) const override
+                           la::CSRMatrix<ScalarComponentType<ValueType>, IndexType>,
+                           la::COOMatrix<ScalarComponentType<ValueType>, IndexType>>& ls) const override
     {
 #ifdef NF_WITH_MPI_SUPPORT
         // For distributed systems, only the rank owning refCell applies the constraint.
@@ -174,8 +174,8 @@ template<typename ValueType, typename IndexType = localIdx>
 class FixedValueConstraints : public PostAssemblyBase<ValueType, IndexType>
 {
     static_assert(
-        std::is_same_v<ValueType, scalar>,
-        "FixedValueConstraints only supports scalar fields. "
+        std::is_same_v<ValueType, ScalarComponentType<ValueType>>,
+        "FixedValueConstraints only supports scalar or dual-scalar fields. "
         "For non-scalar fields implement applyScalarMatrix()."
     );
 
@@ -449,7 +449,7 @@ public:
                 (*p)(ls);
             }
         }
-        else if constexpr (std::is_same_v<AssemblyType, scalar>)
+        else if constexpr (std::is_same_v<AssemblyType, ScalarComponentType<ValueType>>)
         {
             for (const auto* p : ps)
             {
@@ -620,6 +620,28 @@ template<typename ValueType>
         expr.addOperator(scale * oper);
     }
     return expr;
+}
+
+template<typename Scale, typename ValueType>
+    requires(!std::is_same_v<std::remove_cvref_t<Scale>, scalar>
+             && requires(const Scale& scale, SpatialOperator<ValueType> spatial,
+                         TemporalOperator<ValueType> temporal) {
+                    scale * spatial;
+                    scale * temporal;
+                })
+[[nodiscard]] inline Expression<ValueType>
+operator*(const Scale& scale, const Expression<ValueType>& expression)
+{
+    Expression<ValueType> result(expression.exec());
+    for (const auto& op : expression.temporalOperators())
+    {
+        result.addOperator(scale * op);
+    }
+    for (const auto& op : expression.spatialOperators())
+    {
+        result.addOperator(scale * op);
+    }
+    return result;
 }
 
 

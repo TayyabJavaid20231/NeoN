@@ -18,12 +18,12 @@ namespace
 // internal face contributes +φ_f to the owner cell's net outflow and -φ_f
 // to the neighbor cell's. The bounded correction subtracts that outflow
 // from the augmented diagonal.
-template<typename FieldValueType, typename AssemblyType>
+template<typename FieldValueType, typename AssemblyType, typename FluxType>
 void applyBoundedDiagInternal(
     la::LinearSystem<AssemblyType, FieldValueType>& ls,
-    const SurfaceField<scalar>& faceFlux,
+    const SurfaceField<FluxType>& faceFlux,
     const UnstructuredMesh& mesh,
-    const dsl::Coeff scaling
+    const dsl::CoeffFor<FieldValueType> scaling
 )
 {
     const auto exec = ls.exec();
@@ -57,12 +57,12 @@ void applyBoundedDiagInternal(
 // diag[i] -= φ_f * scaling[i] over regular boundary faces. Boundary face
 // normals point outward from the local domain, so the boundary flux value
 // IS the outflow contribution for the owner cell — no sign flip needed.
-template<typename FieldValueType, typename AssemblyType>
+template<typename FieldValueType, typename AssemblyType, typename FluxType>
 void applyBoundedDiagBoundary(
     la::LinearSystem<AssemblyType, FieldValueType>& ls,
-    const SurfaceField<scalar>& faceFlux,
+    const SurfaceField<FluxType>& faceFlux,
     const UnstructuredMesh& mesh,
-    const dsl::Coeff scaling
+    const dsl::CoeffFor<FieldValueType> scaling
 )
 {
     const auto exec = ls.exec();
@@ -90,12 +90,12 @@ void applyBoundedDiagBoundary(
 // On a proc boundary the local cell can be either the owner or the neighbor
 // of the cross-rank face; the `weights` boundary stream encodes which via
 // isOwner[bcfacei] > 0 (matching the existing computeDivProcBoundImpl).
-template<typename FieldValueType, typename AssemblyType>
+template<typename FieldValueType, typename AssemblyType, typename FluxType>
 void applyBoundedDiagProcBoundary(
     la::LinearSystem<AssemblyType, FieldValueType>& ls,
-    const SurfaceField<scalar>& faceFlux,
+    const SurfaceField<FluxType>& faceFlux,
     const UnstructuredMesh& mesh,
-    const dsl::Coeff scaling
+    const dsl::CoeffFor<FieldValueType> scaling
 )
 {
     const auto nProcBoundaryFaces = mesh.nProcBoundaryFaces();
@@ -129,13 +129,13 @@ void applyBoundedDiagProcBoundary(
 // Applies the bounded-convection correction to the explicit divergence. Same face-by-face
 // accumulation as the implicit helpers above — only the per-cell multiplier changes (ψ instead
 // of the matrix diagonal slot).
-template<typename FieldValueType>
+template<typename FieldValueType, typename FluxType>
 void applyBoundedExplicit(
     Vector<FieldValueType>& result,
-    const SurfaceField<scalar>& faceFlux,
+    const SurfaceField<FluxType>& faceFlux,
     const VolumeField<FieldValueType>& phi,
     const UnstructuredMesh& mesh,
-    const dsl::Coeff scaling
+    const dsl::CoeffFor<FieldValueType> scaling
 )
 {
     const auto exec = phi.exec();
@@ -147,7 +147,7 @@ void applyBoundedExplicit(
     // explicit form by direct face-scatter onto result[] would risk reading
     // phi[i] in the middle of a partial sum; staging the divergence per cell
     // first keeps the (Σ φ) × ψ scaling correct under any face order.
-    Vector<scalar> sumPhi(exec, result.size(), scalar(0));
+    Vector<FluxType> sumPhi(exec, result.size(), scalar(0));
     auto sumPhiV = sumPhi.view();
 
     {
@@ -218,33 +218,33 @@ void applyBoundedExplicit(
 } // namespace
 
 
-template<typename FieldValueType, typename AssemblyType>
-BoundedDiv<FieldValueType, AssemblyType>::BoundedDiv(
+template<typename FieldValueType, typename AssemblyType, typename FluxType>
+BoundedDiv<FieldValueType, AssemblyType, FluxType>::BoundedDiv(
     const Executor& exec, const UnstructuredMesh& mesh, const Input& inputs
 )
     : Base(exec, mesh),
-      inner_(DivOperatorFactory<FieldValueType, AssemblyType>::create(exec, mesh, inputs))
+      inner_(DivOperatorFactory<FieldValueType, AssemblyType, FluxType>::create(exec, mesh, inputs))
 {
     // The leading "bounded" token was consumed by the outer factory's
     // create(); inner_ then consumes "Gauss" and its sub-scheme handles
     // the remaining tokens (e.g. "upwind").
 }
 
-template<typename FieldValueType, typename AssemblyType>
-BoundedDiv<FieldValueType, AssemblyType>::BoundedDiv(
+template<typename FieldValueType, typename AssemblyType, typename FluxType>
+BoundedDiv<FieldValueType, AssemblyType, FluxType>::BoundedDiv(
     const Executor& exec,
     const UnstructuredMesh& mesh,
-    std::unique_ptr<DivOperatorFactory<FieldValueType, AssemblyType>> inner
+    std::unique_ptr<DivOperatorFactory<FieldValueType, AssemblyType, FluxType>> inner
 )
     : Base(exec, mesh), inner_(std::move(inner))
 {}
 
-template<typename FieldValueType, typename AssemblyType>
-void BoundedDiv<FieldValueType, AssemblyType>::div(
+template<typename FieldValueType, typename AssemblyType, typename FluxType>
+void BoundedDiv<FieldValueType, AssemblyType, FluxType>::div(
     VolumeField<FieldValueType>& divPhi,
-    const SurfaceField<scalar>& faceFlux,
+    const SurfaceField<FluxType>& faceFlux,
     const VolumeField<FieldValueType>& phi,
-    const dsl::Coeff operatorScaling
+    const dsl::CoeffFor<FieldValueType> operatorScaling
 ) const
 {
     inner_->div(divPhi, faceFlux, phi, operatorScaling);
@@ -253,24 +253,24 @@ void BoundedDiv<FieldValueType, AssemblyType>::div(
     );
 }
 
-template<typename FieldValueType, typename AssemblyType>
-void BoundedDiv<FieldValueType, AssemblyType>::div(
+template<typename FieldValueType, typename AssemblyType, typename FluxType>
+void BoundedDiv<FieldValueType, AssemblyType, FluxType>::div(
     Vector<FieldValueType>& divPhi,
-    const SurfaceField<scalar>& faceFlux,
+    const SurfaceField<FluxType>& faceFlux,
     const VolumeField<FieldValueType>& phi,
-    const dsl::Coeff operatorScaling
+    const dsl::CoeffFor<FieldValueType> operatorScaling
 ) const
 {
     inner_->div(divPhi, faceFlux, phi, operatorScaling);
     applyBoundedExplicit<FieldValueType>(divPhi, faceFlux, phi, this->mesh_, operatorScaling);
 }
 
-template<typename FieldValueType, typename AssemblyType>
-void BoundedDiv<FieldValueType, AssemblyType>::div(
+template<typename FieldValueType, typename AssemblyType, typename FluxType>
+void BoundedDiv<FieldValueType, AssemblyType, FluxType>::div(
     la::LinearSystem<AssemblyType, FieldValueType>& ls,
-    const SurfaceField<scalar>& faceFlux,
+    const SurfaceField<FluxType>& faceFlux,
     const VolumeField<FieldValueType>& phi,
-    const dsl::Coeff operatorScaling
+    const dsl::CoeffFor<FieldValueType> operatorScaling
 ) const
 {
     inner_->div(ls, faceFlux, phi, operatorScaling);
@@ -279,11 +279,11 @@ void BoundedDiv<FieldValueType, AssemblyType>::div(
     );
 }
 
-template<typename FieldValueType, typename AssemblyType>
-VolumeField<FieldValueType> BoundedDiv<FieldValueType, AssemblyType>::div(
-    const SurfaceField<scalar>& faceFlux,
+template<typename FieldValueType, typename AssemblyType, typename FluxType>
+VolumeField<FieldValueType> BoundedDiv<FieldValueType, AssemblyType, FluxType>::div(
+    const SurfaceField<FluxType>& faceFlux,
     const VolumeField<FieldValueType>& phi,
-    const dsl::Coeff operatorScaling
+    const dsl::CoeffFor<FieldValueType> operatorScaling
 ) const
 {
     auto divPhi = inner_->div(faceFlux, phi, operatorScaling);
@@ -293,24 +293,24 @@ VolumeField<FieldValueType> BoundedDiv<FieldValueType, AssemblyType>::div(
     return divPhi;
 }
 
-template<typename FieldValueType, typename AssemblyType>
-std::unique_ptr<DivOperatorFactory<FieldValueType, AssemblyType>>
-BoundedDiv<FieldValueType, AssemblyType>::clone() const
+template<typename FieldValueType, typename AssemblyType, typename FluxType>
+std::unique_ptr<DivOperatorFactory<FieldValueType, AssemblyType, FluxType>>
+BoundedDiv<FieldValueType, AssemblyType, FluxType>::clone() const
 {
     // Custom clone — BoundedDiv owns a unique_ptr<inner> which can't be
     // default-copied, so we deep-copy via the inner factory's clone() and
     // hand the result to the private inner-bypassing constructor.
-    return std::unique_ptr<DivOperatorFactory<FieldValueType, AssemblyType>>(
+    return std::unique_ptr<DivOperatorFactory<FieldValueType, AssemblyType, FluxType>>(
         new BoundedDiv(this->exec_, this->mesh_, inner_->clone())
     );
 }
 
-template<typename FieldValueType, typename AssemblyType>
+template<typename FieldValueType, typename AssemblyType, typename FluxType>
 void applyBoundedDivDiagonal(
     la::LinearSystem<AssemblyType, FieldValueType>& ls,
-    const SurfaceField<scalar>& faceFlux,
+    const SurfaceField<FluxType>& faceFlux,
     const UnstructuredMesh& mesh,
-    const dsl::Coeff scaling
+    const dsl::CoeffFor<FieldValueType> scaling
 )
 {
     applyBoundedDiagInternal<FieldValueType, AssemblyType>(ls, faceFlux, mesh, scaling);
@@ -321,24 +321,30 @@ void applyBoundedDivDiagonal(
 template class BoundedDiv<scalar>;
 template class BoundedDiv<Vec3>;
 template class BoundedDiv<Vec3, scalar>;
+template class BoundedDiv<ad::Scalar>;
+template class BoundedDiv<ad::Vec3>;
+template class BoundedDiv<ad::Vec3, ad::Scalar>;
+template class BoundedDiv<ad::Scalar, ad::Scalar, ad::Scalar>;
+template class BoundedDiv<ad::Vec3, ad::Vec3, ad::Scalar>;
+template class BoundedDiv<ad::Vec3, ad::Scalar, ad::Scalar>;
 
 template void applyBoundedDivDiagonal<scalar, scalar>(
     la::LinearSystem<scalar, scalar>&,
     const SurfaceField<scalar>&,
     const UnstructuredMesh&,
-    const dsl::Coeff
+    const dsl::CoeffFor<scalar>
 );
 template void applyBoundedDivDiagonal<Vec3, Vec3>(
     la::LinearSystem<Vec3, Vec3>&,
     const SurfaceField<scalar>&,
     const UnstructuredMesh&,
-    const dsl::Coeff
+    const dsl::CoeffFor<Vec3>
 );
 template void applyBoundedDivDiagonal<Vec3, scalar>(
     la::LinearSystem<scalar, Vec3>&,
     const SurfaceField<scalar>&,
     const UnstructuredMesh&,
-    const dsl::Coeff
+    const dsl::CoeffFor<Vec3>
 );
 
 } // namespace NeoN::finiteVolume::cellCentred

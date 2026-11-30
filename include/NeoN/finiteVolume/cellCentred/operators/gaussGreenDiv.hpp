@@ -5,6 +5,7 @@
 #pragma once
 
 #include "NeoN/fields/field.hpp"
+#include "NeoN/ad/vec3.hpp"
 #include "NeoN/core/executor/executor.hpp"
 #include "NeoN/mesh/unstructured/unstructuredMesh.hpp"
 #include "NeoN/finiteVolume/cellCentred/operators/divOperator.hpp"
@@ -17,13 +18,16 @@ namespace NeoN::finiteVolume::cellCentred
 /* @brief
  *
  */
-template<typename FieldValueType, typename AssemblyType = FieldValueType>
+template<
+    typename FieldValueType,
+    typename AssemblyType = FieldValueType,
+    typename FluxType = scalar>
 class GaussGreenDiv :
-    public DivOperatorFactory<FieldValueType, AssemblyType>::template Register<
-        GaussGreenDiv<FieldValueType, AssemblyType>>
+    public DivOperatorFactory<FieldValueType, AssemblyType, FluxType>::template Register<
+        GaussGreenDiv<FieldValueType, AssemblyType, FluxType>>
 {
-    using Base = DivOperatorFactory<FieldValueType, AssemblyType>::template Register<
-        GaussGreenDiv<FieldValueType, AssemblyType>>;
+    using Base = DivOperatorFactory<FieldValueType, AssemblyType, FluxType>::template Register<
+        GaussGreenDiv<FieldValueType, AssemblyType, FluxType>>;
 
 public:
 
@@ -37,36 +41,37 @@ public:
         : Base(exec, mesh), surfaceInterpolation_(exec, mesh, inputs) {};
 
     virtual VolumeField<FieldValueType>
-    div(const SurfaceField<scalar>& faceFlux,
+    div(const SurfaceField<FluxType>& faceFlux,
         const VolumeField<FieldValueType>& phi,
-        const dsl::Coeff operatorScaling) const override;
+        const dsl::CoeffFor<FieldValueType> operatorScaling) const override;
 
     virtual void
     div(VolumeField<FieldValueType>& divPhi,
-        const SurfaceField<scalar>& faceFlux,
+        const SurfaceField<FluxType>& faceFlux,
         const VolumeField<FieldValueType>& phi,
-        const dsl::Coeff operatorScaling) const override;
+        const dsl::CoeffFor<FieldValueType> operatorScaling) const override;
 
     virtual void
     div(Vector<FieldValueType>& divPhi,
-        const SurfaceField<scalar>& faceFlux,
+        const SurfaceField<FluxType>& faceFlux,
         const VolumeField<FieldValueType>& phi,
-        const dsl::Coeff operatorScaling) const override;
+        const dsl::CoeffFor<FieldValueType> operatorScaling) const override;
 
     virtual void
     div(la::LinearSystem<AssemblyType, FieldValueType>& ls,
-        const SurfaceField<scalar>& faceFlux,
+        const SurfaceField<FluxType>& faceFlux,
         const VolumeField<FieldValueType>& phi,
-        const dsl::Coeff operatorScaling) const override;
+        const dsl::CoeffFor<FieldValueType> operatorScaling) const override;
 
-    std::unique_ptr<DivOperatorFactory<FieldValueType, AssemblyType>> clone() const override
+    std::unique_ptr<DivOperatorFactory<FieldValueType, AssemblyType, FluxType>>
+    clone() const override
     {
-        return std::make_unique<GaussGreenDiv<FieldValueType, AssemblyType>>(*this);
+        return std::make_unique<GaussGreenDiv<FieldValueType, AssemblyType, FluxType>>(*this);
     }
 
 private:
 
-    SurfaceInterpolation<FieldValueType> surfaceInterpolation_;
+    SurfaceInterpolation<FieldValueType, FluxType> surfaceInterpolation_;
 };
 
 // Required on MSVC: without extern template, each TU (DLL and EXE) gets its own
@@ -75,36 +80,42 @@ private:
 extern template class GaussGreenDiv<scalar>;
 extern template class GaussGreenDiv<Vec3>;
 extern template class GaussGreenDiv<Vec3, scalar>;
+extern template class GaussGreenDiv<ad::Scalar>;
+extern template class GaussGreenDiv<ad::Vec3>;
+extern template class GaussGreenDiv<ad::Vec3, ad::Scalar>;
+extern template class GaussGreenDiv<ad::Scalar, ad::Scalar, ad::Scalar>;
+extern template class GaussGreenDiv<ad::Vec3, ad::Vec3, ad::Scalar>;
+extern template class GaussGreenDiv<ad::Vec3, ad::Scalar, ad::Scalar>;
 
 /* @brief Adds the explicit (deferred) divergence correction of a corrected interpolation scheme
  * to the linear-system rhs. Shared with the fused div-laplacian operator so both implicit div
  * paths apply linearUpwind identically. Defined and instantiated in gaussGreenDiv.cpp.
  */
-template<typename FieldValueType, typename AssemblyType>
+template<typename FieldValueType, typename AssemblyType, typename FluxType>
 void addDivCorrectionToRhs(
     la::LinearSystem<AssemblyType, FieldValueType>& ls,
-    const SurfaceField<scalar>& faceFlux,
+    const SurfaceField<FluxType>& faceFlux,
     const SurfaceField<FieldValueType>& correction,
-    const dsl::Coeff operatorScaling
+    const dsl::CoeffFor<FieldValueType> operatorScaling
 );
 
 extern template void addDivCorrectionToRhs(
     la::LinearSystem<scalar, scalar>&,
     const SurfaceField<scalar>&,
     const SurfaceField<scalar>&,
-    const dsl::Coeff
+    const dsl::CoeffFor<scalar>
 );
 extern template void addDivCorrectionToRhs(
     la::LinearSystem<Vec3, Vec3>&,
     const SurfaceField<scalar>&,
     const SurfaceField<Vec3>&,
-    const dsl::Coeff
+    const dsl::CoeffFor<Vec3>
 );
 extern template void addDivCorrectionToRhs(
     la::LinearSystem<scalar, Vec3>&,
     const SurfaceField<scalar>&,
     const SurfaceField<Vec3>&,
-    const dsl::Coeff
+    const dsl::CoeffFor<Vec3>
 );
 
 } // namespace NeoN

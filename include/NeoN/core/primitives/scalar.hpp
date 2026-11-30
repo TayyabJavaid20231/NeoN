@@ -23,22 +23,27 @@ KOKKOS_INLINE_FUNCTION
 scalar mag(const scalar& s) { return std::abs(s); }
 
 // traits for scalar
-template<>
-KOKKOS_INLINE_FUNCTION scalar one<scalar>()
-{
-    return 1.0;
-};
 
 template<>
-KOKKOS_INLINE_FUNCTION scalar zero<scalar>()
+struct traits<scalar>
 {
-    return 0.0;
-};
+    KOKKOS_INLINE_FUNCTION 
+    static scalar one()
+    {
+        return scalar(1.0);
+    };
 
-template<>
-KOKKOS_INLINE_FUNCTION scalar inv<scalar>(scalar in)
-{
-    return 1.0 / in;
+    KOKKOS_INLINE_FUNCTION 
+    static scalar zero()
+    {
+        return scalar(0.0);
+    };
+
+    KOKKOS_INLINE_FUNCTION 
+    static scalar inv(scalar in)
+    {
+        return scalar(1.0 / in);
+    };
 };
 
 } // namespace NeoN

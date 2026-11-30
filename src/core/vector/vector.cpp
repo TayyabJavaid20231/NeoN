@@ -9,6 +9,11 @@
 #include "NeoN/core/vector/vector.hpp"
 #include "NeoN/core/vector/vectorFreeFunctions.hpp"
 
+#include "NeoN/ad/scalar.hpp"
+#include "NeoN/ad/vec3.hpp"
+#include "NeoN/ad/tensor.hpp"
+#include "NeoN/ad/symmTensor.hpp"
+
 namespace NeoN
 {
 
@@ -262,6 +267,11 @@ template<typename ValueType>
 NN_FOR_ALL_VALUE_TYPES(NN_VECTOR_CLASS_INSTANTIATION);
 NN_FOR_ALL_INTEGER_TYPES(NN_VECTOR_CLASS_INSTANTIATION);
 
+NN_VECTOR_CLASS_INSTANTIATION(ad::Scalar);
+NN_VECTOR_CLASS_INSTANTIATION(ad::Vec3);
+NN_VECTOR_CLASS_INSTANTIATION(ad::Tensor);
+NN_VECTOR_CLASS_INSTANTIATION(ad::SymmTensor);
+
 // operator instantiation
 #define NN_VECTOR_OPERATOR_INSTANTIATION(Type)                                                     \
     /* free function opperators with additional requirements  */                                   \
@@ -270,5 +280,9 @@ NN_FOR_ALL_INTEGER_TYPES(NN_VECTOR_CLASS_INSTANTIATION);
 
 NN_FOR_ALL_VALUE_TYPES(NN_VECTOR_OPERATOR_INSTANTIATION);
 NN_FOR_ALL_INTEGER_TYPES(NN_VECTOR_OPERATOR_INSTANTIATION);
+NN_VECTOR_OPERATOR_INSTANTIATION(ad::Scalar);
+NN_VECTOR_OPERATOR_INSTANTIATION(ad::Vec3);
+NN_VECTOR_OPERATOR_INSTANTIATION(ad::Tensor);
+NN_VECTOR_OPERATOR_INSTANTIATION(ad::SymmTensor);
 
 } // namespace NeoN

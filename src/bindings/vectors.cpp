@@ -85,6 +85,16 @@ declare_vector(nb::module_& m, const std::string& name, const std::string& doc =
             .def("size", &NeoN::Vector<T>::size, "Get the size of the vector")
             .def("empty", &NeoN::Vector<T>::empty, "Check if the vector is empty")
             .def("__len__", &NeoN::Vector<T>::size, "Get the size (for Python len())")
+            .def("__getitem__", [](const NeoN::Vector<T>& self, NeoN::localIdx i) {
+                if (!onHost(self.exec())) throw nb::value_error("Indexing requires a host vector");
+                if (i < 0 || i >= self.size()) throw nb::index_error();
+                return self.view()[i];
+            })
+            .def("__setitem__", [](NeoN::Vector<T>& self, NeoN::localIdx i, T value) {
+                if (!onHost(self.exec())) throw nb::value_error("Indexing requires a host vector");
+                if (i < 0 || i >= self.size()) throw nb::index_error();
+                self.view()[i] = value;
+            })
             .def("exec", &NeoN::Vector<T>::exec, "Get the executor associated with this vector")
             .def(
                 "copy_to_host",

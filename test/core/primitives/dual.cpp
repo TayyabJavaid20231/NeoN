@@ -11,8 +11,6 @@
 #include "NeoN/ad/designVariables.hpp"
 #include "NeoN/core/primitives/dual.hpp"
 
-NeoN_DUAL_REGISTER_TRAITS(NeoN::scalar, 2)
-
 using Dual2 = NeoN::Dual<NeoN::scalar, 2>;
 
 namespace

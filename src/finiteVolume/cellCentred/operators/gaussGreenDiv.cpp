@@ -27,7 +27,7 @@ namespace NeoN::finiteVolume::cellCentred
 ** @param res - view holding the result
 ** @param operatorScaling - any additional coefficients
 */
-template<typename ValueType>
+template<typename ValueType, typename FluxType>
 void computeDiv(
     const Executor& exec,
     localIdx nInternalFaces,
@@ -35,13 +35,13 @@ void computeDiv(
     View<const localIdx> neighbors,
     View<const localIdx> owners,
     View<const localIdx> faceOwners,
-    View<const scalar> faceFlux,
-    View<const scalar> bFaceFlux,
+    View<const FluxType> faceFlux,
+    View<const FluxType> bFaceFlux,
     View<const ValueType> phiF,
     View<const ValueType> bPhiF,
     View<const scalar> v,
     View<ValueType> res,
-    const dsl::Coeff operatorScaling
+    const dsl::CoeffFor<ValueType> operatorScaling
 )
 {
     auto nCells = v.size();
@@ -87,13 +87,13 @@ void computeDiv(
     );
 }
 
-template<typename ValueType>
+template<typename ValueType, typename FluxType>
 void computeDivExp(
-    const SurfaceField<scalar>& faceFlux,
+    const SurfaceField<FluxType>& faceFlux,
     const VolumeField<ValueType>& phi,
-    const SurfaceInterpolation<ValueType>& surfInterp,
+    const SurfaceInterpolation<ValueType, FluxType>& surfInterp,
     Vector<ValueType>& divPhi,
-    const dsl::Coeff operatorScaling
+    const dsl::CoeffFor<ValueType> operatorScaling
 )
 {
     const UnstructuredMesh& mesh = phi.mesh();
@@ -127,13 +127,16 @@ void computeDivExp(
     );
 }
 
-template<typename FieldValueType, typename AssemblyType = FieldValueType>
+template<
+    typename FieldValueType,
+    typename AssemblyType = FieldValueType,
+    typename FluxType = scalar>
 void computeDivProcBoundImpl(
     la::LinearSystem<AssemblyType, FieldValueType>& ls,
-    const SurfaceField<scalar>& faceFlux,
+    const SurfaceField<FluxType>& faceFlux,
     const VolumeField<FieldValueType>& phi,
     const SurfaceField<scalar>& weights,
-    const dsl::Coeff coeff
+    const dsl::CoeffFor<FieldValueType> coeff
 )
 {
     const auto exec = phi.exec();
@@ -189,13 +192,16 @@ void computeDivProcBoundImpl(
 }
 
 
-template<typename FieldValueType, typename AssemblyType = FieldValueType>
+template<
+    typename FieldValueType,
+    typename AssemblyType = FieldValueType,
+    typename FluxType = scalar>
 void computeDivBoundImpl(
     la::LinearSystem<AssemblyType, FieldValueType>& ls,
-    const SurfaceField<scalar>& faceFlux,
+    const SurfaceField<FluxType>& faceFlux,
     const VolumeField<FieldValueType>& phi,
     const SurfaceField<scalar>& weights,
-    const dsl::Coeff operatorScaling
+    const dsl::CoeffFor<FieldValueType> operatorScaling
 )
 {
     const auto exec = phi.exec();
@@ -258,13 +264,16 @@ void computeDivBoundImpl(
 }
 
 
-template<typename FieldValueType, typename AssemblyType = FieldValueType>
+template<
+    typename FieldValueType,
+    typename AssemblyType = FieldValueType,
+    typename FluxType = scalar>
 void computeDivIntImp(
     la::LinearSystem<AssemblyType, FieldValueType>& ls,
-    const SurfaceField<scalar>& faceFlux,
+    const SurfaceField<FluxType>& faceFlux,
     const VolumeField<FieldValueType>& phi,
     const SurfaceField<scalar>& weights,
-    const dsl::Coeff coeff
+    const dsl::CoeffFor<FieldValueType> coeff
 )
 {
     const auto& mesh = phi.mesh();
@@ -316,13 +325,16 @@ void computeDivIntImp(
     );
 };
 
-template<typename FieldValueType, typename AssemblyType = FieldValueType>
+template<
+    typename FieldValueType,
+    typename AssemblyType = FieldValueType,
+    typename FluxType = scalar>
 void computeDivIntCellBasedImp(
     la::LinearSystem<AssemblyType, FieldValueType>& ls,
-    const SurfaceField<scalar>& faceFlux,
+    const SurfaceField<FluxType>& faceFlux,
     const VolumeField<FieldValueType>& phi,
     const SurfaceField<scalar>& weights,
-    const dsl::Coeff coeff
+    const dsl::CoeffFor<FieldValueType> coeff
 )
 {
     const auto exec = phi.exec();
@@ -383,11 +395,11 @@ void computeDivIntCellBasedImp(
     );
 }
 
-template<typename FieldValueType, typename AssemblyType>
-VolumeField<FieldValueType> GaussGreenDiv<FieldValueType, AssemblyType>::div(
-    const SurfaceField<scalar>& faceFlux,
+template<typename FieldValueType, typename AssemblyType, typename FluxType>
+VolumeField<FieldValueType> GaussGreenDiv<FieldValueType, AssemblyType, FluxType>::div(
+    const SurfaceField<FluxType>& faceFlux,
     const VolumeField<FieldValueType>& phi,
-    const dsl::Coeff operatorScaling
+    const dsl::CoeffFor<FieldValueType> operatorScaling
 ) const
 {
     std::string name = "div(" + faceFlux.name + "," + phi.name + ")";
@@ -405,12 +417,12 @@ VolumeField<FieldValueType> GaussGreenDiv<FieldValueType, AssemblyType>::div(
     return divPhi;
 }
 
-template<typename FieldValueType, typename AssemblyType>
-void GaussGreenDiv<FieldValueType, AssemblyType>::div(
+template<typename FieldValueType, typename AssemblyType, typename FluxType>
+void GaussGreenDiv<FieldValueType, AssemblyType, FluxType>::div(
     VolumeField<FieldValueType>& divPhi,
-    const SurfaceField<scalar>& faceFlux,
+    const SurfaceField<FluxType>& faceFlux,
     const VolumeField<FieldValueType>& phi,
-    const dsl::Coeff operatorScaling
+    const dsl::CoeffFor<FieldValueType> operatorScaling
 ) const
 {
     computeDivExp<FieldValueType>(
@@ -418,12 +430,12 @@ void GaussGreenDiv<FieldValueType, AssemblyType>::div(
     );
 }
 
-template<typename FieldValueType, typename AssemblyType>
-void GaussGreenDiv<FieldValueType, AssemblyType>::div(
+template<typename FieldValueType, typename AssemblyType, typename FluxType>
+void GaussGreenDiv<FieldValueType, AssemblyType, FluxType>::div(
     Vector<FieldValueType>& divPhi,
-    const SurfaceField<scalar>& faceFlux,
+    const SurfaceField<FluxType>& faceFlux,
     const VolumeField<FieldValueType>& phi,
-    const dsl::Coeff operatorScaling
+    const dsl::CoeffFor<FieldValueType> operatorScaling
 ) const
 {
     computeDivExp<FieldValueType>(faceFlux, phi, surfaceInterpolation_, divPhi, operatorScaling);
@@ -436,12 +448,12 @@ void GaussGreenDiv<FieldValueType, AssemblyType>::div(
 ** Physical boundary correction is zero (uncorrected patches); processor faces are cut internal
 ** faces and DO contribute via the proc slots filled by correction().
 */
-template<typename FieldValueType, typename AssemblyType>
+template<typename FieldValueType, typename AssemblyType, typename FluxType>
 void addDivCorrectionToRhs(
     la::LinearSystem<AssemblyType, FieldValueType>& ls,
-    const SurfaceField<scalar>& faceFlux,
+    const SurfaceField<FluxType>& faceFlux,
     const SurfaceField<FieldValueType>& correction,
-    const dsl::Coeff operatorScaling
+    const dsl::CoeffFor<FieldValueType> operatorScaling
 )
 {
     const auto& mesh = correction.mesh();
@@ -493,7 +505,7 @@ void addDivCorrectionToRhs(
                 const auto own = bOwnV[bcfacei];
                 // outward flux from the local owner is normalSign * F; the +F corr owner share of
                 // the global internal face is reproduced as -operatorScaling * (normalSign F) corr.
-                const scalar outwardFlux = bNormalSignV[bcfacei] * bFluxV[bcfacei];
+                const auto outwardFlux = bNormalSignV[bcfacei] * bFluxV[bcfacei];
                 const FieldValueType contrib = outwardFlux * bCorrV[bcfacei];
                 Kokkos::atomic_sub(&rhs[own], operatorScaling[own] * contrib);
             },
@@ -502,12 +514,12 @@ void addDivCorrectionToRhs(
     }
 }
 
-template<typename FieldValueType, typename AssemblyType>
-void GaussGreenDiv<FieldValueType, AssemblyType>::div(
+template<typename FieldValueType, typename AssemblyType, typename FluxType>
+void GaussGreenDiv<FieldValueType, AssemblyType, FluxType>::div(
     la::LinearSystem<AssemblyType, FieldValueType>& ls,
-    const SurfaceField<scalar>& faceFlux,
+    const SurfaceField<FluxType>& faceFlux,
     const VolumeField<FieldValueType>& phi,
-    const dsl::Coeff operatorScaling
+    const dsl::CoeffFor<FieldValueType> operatorScaling
 ) const
 {
     // TODO boundary weights should be separate so that we can start internal assembly
@@ -547,24 +559,29 @@ void GaussGreenDiv<FieldValueType, AssemblyType>::div(
 template class GaussGreenDiv<scalar>;
 template class GaussGreenDiv<Vec3>;
 template class GaussGreenDiv<Vec3, scalar>;
+template class GaussGreenDiv<ad::Scalar>;
+template class GaussGreenDiv<ad::Vec3>;
+template class GaussGreenDiv<ad::Vec3, ad::Scalar>;
+template class GaussGreenDiv<ad::Scalar, ad::Scalar, ad::Scalar>;
+template class GaussGreenDiv<ad::Vec3, ad::Vec3, ad::Scalar>;
+template class GaussGreenDiv<ad::Vec3, ad::Scalar, ad::Scalar>;
 
 template void addDivCorrectionToRhs(
     la::LinearSystem<scalar, scalar>&,
     const SurfaceField<scalar>&,
     const SurfaceField<scalar>&,
-    const dsl::Coeff
+    const dsl::CoeffFor<scalar>
 );
 template void addDivCorrectionToRhs(
     la::LinearSystem<Vec3, Vec3>&,
     const SurfaceField<scalar>&,
     const SurfaceField<Vec3>&,
-    const dsl::Coeff
+    const dsl::CoeffFor<Vec3>
 );
 template void addDivCorrectionToRhs(
     la::LinearSystem<scalar, Vec3>&,
     const SurfaceField<scalar>&,
     const SurfaceField<Vec3>&,
-    const dsl::Coeff
+    const dsl::CoeffFor<Vec3>
 );
-
 };

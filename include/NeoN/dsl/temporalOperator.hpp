@@ -50,7 +50,7 @@ template<typename T>
 concept HasTemporalImplicitOperatorScalarMtx = requires(T t) {
     {
         t.implicitOperation(
-            std::declval<la::LinearSystem<scalar, typename T::VectorValueType>&>(),
+            std::declval<la::LinearSystem<ScalarComponentType<typename T::VectorValueType>, typename T::VectorValueType>&>(),
             std::declval<NeoN::scalar>(),
             std::declval<NeoN::scalar>()
         )
@@ -109,8 +109,8 @@ public:
      *        colliding with the same-type overload above.
      */
     template<typename U = ValueType>
-        requires(!std::is_same_v<U, scalar>)
-    void implicitOperation(la::LinearSystem<scalar, ValueType>& ls, scalar t, scalar dt) const
+        requires(!std::is_same_v<U, ScalarComponentType<ValueType>>)
+    void implicitOperation(la::LinearSystem<ScalarComponentType<ValueType>, ValueType>& ls, scalar t, scalar dt) const
     {
         model_->implicitOperationScalarMtx(ls, t, dt);
     }
@@ -120,9 +120,9 @@ public:
 
     std::string getName() const { return model_->getName(); }
 
-    Coeff& getCoefficient() { return model_->getCoefficient(); }
+    CoeffFor<ValueType>& getCoefficient() { return model_->getCoefficient(); }
 
-    Coeff getCoefficient() const { return model_->getCoefficient(); }
+    CoeffFor<ValueType> getCoefficient() const { return model_->getCoefficient(); }
 
     /* @brief Given an input this function reads required properties */
     void read(const Input& input) { model_->read(input); }
@@ -151,7 +151,7 @@ private:
          *        Concrete operators that don't support this form leave it as a no-op.
          */
         virtual void implicitOperationScalarMtx(
-            la::LinearSystem<scalar, ValueType>& ls, scalar t, scalar dt
+            la::LinearSystem<ScalarComponentType<ValueType>, ValueType>& ls, scalar t, scalar dt
         ) = 0;
 
         /* @brief Given an input this function reads required properties */
@@ -164,10 +164,10 @@ private:
         virtual Operator::Type getType() const = 0;
 
         /* @brief get the associated coefficient for this term */
-        virtual Coeff& getCoefficient() = 0;
+        virtual CoeffFor<ValueType>& getCoefficient() = 0;
 
         /* @brief get the associated coefficient for this term */
-        virtual Coeff getCoefficient() const = 0;
+        virtual CoeffFor<ValueType> getCoefficient() const = 0;
 
         /* @brief Get the executor */
         virtual const Executor& exec() const = 0;
@@ -212,7 +212,7 @@ private:
         }
 
         virtual void implicitOperationScalarMtx(
-            la::LinearSystem<scalar, ValueType>& ls, scalar t, scalar dt
+            la::LinearSystem<ScalarComponentType<ValueType>, ValueType>& ls, scalar t, scalar dt
         ) override
         {
             if constexpr (HasTemporalImplicitOperatorScalarMtx<ConcreteTemporalOperatorType>)
@@ -243,10 +243,16 @@ private:
         const Executor& exec() const override { return concreteOp_.exec(); }
 
         /* @brief get the associated coefficient for this term */
-        virtual Coeff& getCoefficient() override { return concreteOp_.getCoefficient(); }
+        virtual CoeffFor<ValueType>& getCoefficient() override
+        {
+            return concreteOp_.getCoefficient();
+        }
 
         /* @brief get the associated coefficient for this term */
-        virtual Coeff getCoefficient() const override { return concreteOp_.getCoefficient(); }
+        virtual CoeffFor<ValueType> getCoefficient() const override
+        {
+            return concreteOp_.getCoefficient();
+        }
 
         /* @brief return the ddtScheme read by the ddtOperator */
         NeoN::finiteVolume::cellCentred::DdtScheme ddtScheme() const override
@@ -286,17 +292,36 @@ TemporalOperator<ValueType>
 operator*(const Vector<scalar>& coeffVector, TemporalOperator<ValueType> rhs)
 {
     TemporalOperator<ValueType> result = rhs;
-    result.getCoefficient() *= Coeff {coeffVector};
+    result.getCoefficient() *= CoeffFor<ValueType> {coeffVector};
     return result;
 }
 
 template<typename ValueType>
-TemporalOperator<ValueType> operator*(const Coeff& coeff, TemporalOperator<ValueType> rhs)
+TemporalOperator<ValueType>
+operator*(const CoeffFor<ValueType>& coeff, TemporalOperator<ValueType> rhs)
 {
     TemporalOperator<ValueType> result = rhs;
     result.getCoefficient() *= coeff;
     return result;
 }
 
+
+template<typename ValueType>
+    requires(!std::is_same_v<ScalarComponentType<ValueType>, scalar>)
+TemporalOperator<ValueType>
+operator*(ScalarComponentType<ValueType> scale, TemporalOperator<ValueType> rhs)
+{
+    rhs.getCoefficient() *= scale;
+    return rhs;
+}
+
+template<typename ValueType>
+    requires(!std::is_same_v<ScalarComponentType<ValueType>, scalar>)
+TemporalOperator<ValueType>
+operator*(const Vector<ScalarComponentType<ValueType>>& scale, TemporalOperator<ValueType> rhs)
+{
+    rhs.getCoefficient() *= CoeffFor<ValueType>(scale);
+    return rhs;
+}
 
 } // namespace NeoN::dsl
