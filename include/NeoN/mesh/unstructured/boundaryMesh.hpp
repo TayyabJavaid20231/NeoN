@@ -52,6 +52,7 @@ public:
      * @param offset The offsets of the boundary faces, i.e. offset[i], offset[i+1] define beginning
      * and end of a patch.
      * @param neighbourRank corresponding mpiRank ouf neighbour
+     * @param distributed Set on a participating rank with no processor faces.
      */
     BoundaryMesh(
         const Executor& exec,
@@ -66,7 +67,8 @@ public:
         scalarVector deltaCoeffs,
         std::vector<localIdx> offset,
         localIdx procBoundaryPatches,
-        std::vector<localIdx> neighbourRank
+        std::vector<localIdx> neighbourRank,
+        bool distributed = false
     );
 
 
@@ -264,7 +266,7 @@ public:
     /**
      * @brief Return whether this local mesh is a part of a global distributed mesh
      */
-    bool isDistributed() const { return nProcBoundaryFaces() > 0; }
+    bool isDistributed() const { return distributed_ || nProcBoundaryFaces() > 0; }
 
 private:
 
@@ -341,6 +343,7 @@ private:
      * Vector of cell to face distances.
      */
     localIdx procBoundaryPatches_;
+    bool distributed_;
 
     /**
      * @brief The mpi rank of the corresponding neighbour patch

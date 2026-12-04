@@ -27,13 +27,14 @@ BoundaryMesh::BoundaryMesh(
     scalarVector deltaCoeffs,
     std::vector<localIdx> offset,
     localIdx procBoundaryPatches,
-    std::vector<localIdx> neighbourRank
+    std::vector<localIdx> neighbourRank,
+    bool distributed
 )
     : exec_(exec), faceOwners_(faceOwners), faceCenters_(faceCenters),
       ownerCellCenters_(ownerCellCenters), faceNormals_(faceNormals), faceAreas_(faceAreas),
       faceUnitNormals_(faceUnitNormals), delta_(delta), weights_(weights),
       deltaCoeffs_(deltaCoeffs), offset_(offset), procBoundaryPatches_(procBoundaryPatches),
-      neighbourRank_(neighbourRank), rowOrderWriteIndex_(exec, 0)
+      distributed_(distributed), neighbourRank_(neighbourRank), rowOrderWriteIndex_(exec, 0)
 {
     computeRowOrderWriteIndex();
 };

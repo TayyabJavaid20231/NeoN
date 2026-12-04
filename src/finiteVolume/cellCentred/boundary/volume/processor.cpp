@@ -6,6 +6,8 @@
 #include "NeoN/core/primitives/scalar.hpp"
 #include "NeoN/core/primitives/vec3.hpp"
 #include "NeoN/core/primitives/tensor.hpp"
+#include "NeoN/ad/tensor.hpp"
+#include "NeoN/ad/vec3.hpp"
 #include "NeoN/finiteVolume/cellCentred/boundary/volume/processor.hpp"
 
 namespace NeoN::finiteVolume::cellCentred::volumeBoundary::detail
@@ -88,4 +90,7 @@ template class Processor<Vec3>;
 // Tensor processor BC: the gradient of a Vec3 field is a Tensor cell field, and the corrected /
 // limitedCorrected face-normal gradient halo-exchanges that gradient via correctBoundaryConditions.
 template class Processor<Tensor>;
+template class Processor<ad::Scalar>;
+template class Processor<ad::Vec3>;
+template class Processor<ad::Tensor>;
 }

@@ -95,7 +95,8 @@ CLAUDE.md
 
 # local artefacts
 *.bundle
-*.ipynb
+#*.ipynb
 .ipynb_checkpoints/
 scripts/
 results/*
+*.csv

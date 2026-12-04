@@ -8,7 +8,12 @@
 #include "NeoN/core/parallelAlgorithms.hpp"
 #include "NeoN/core/primitives/dual.hpp"
 #include "NeoN/core/runtimeSelectionFactory.hpp"
+#include "NeoN/linearAlgebra/distributedMatrixApply.hpp"
 #include "NeoN/linearAlgebra/linearSystem.hpp"
+
+#ifdef NF_WITH_MPI_SUPPORT
+#include "NeoN/core/mpi/operators.hpp"
+#endif
 
 namespace NeoN::la
 {
@@ -127,37 +132,29 @@ public:
 
     /// @brief Solve A x = b and A_0 x_k = b_k - A_k x_0 using the scalar backend.
     /// Statistics are ordered primal first, followed by each derivative slot.
-    /// Supports local CSR systems; distributed tangents require a halo product.
+    /// Distributed systems use the passive MPI solver and a distributed tangent product.
     template<int NDeriv>
     SolverStats solve(
         const LinearSystem<Dual<scalar, NDeriv>>& ls,
         Vector<Dual<scalar, NDeriv>>& field
     ) const
     {
+        const char* error = nullptr;
         if (ls.exec() != field.exec() || ls.exec() != exec_
             || field.size() != ls.rhs().size()
             || ls.matrix().sparsity()->dimension().cols != field.size())
         {
-            NF_THROW("Dual solve requires a square system and matching solution size/executor");
+            error = "Dual solve requires a square system and matching solution size/executor";
         }
-        if (field.data() == ls.rhs().data())
+        else if (field.size() > 0 && field.data() == ls.rhs().data())
         {
-            NF_THROW("Dual solve requires separate RHS and solution storage");
+            error = "Dual solve requires separate RHS and solution storage";
         }
-        if (ls.offDiagonalMatrix().values().size() != 0)
+        else if (ls.diagCmpt())
         {
-            NF_THROW("Dual solve does not yet support off-process matrix contributions");
+            error = "Dual scalar solve does not support vector component diagonal corrections";
         }
-#ifdef NF_WITH_MPI_SUPPORT
-        if (!ls.commPattern().sendCounts.empty())
-        {
-            NF_THROW("Dual solve does not yet support distributed systems");
-        }
-#endif
-        if (ls.diagCmpt())
-        {
-            NF_THROW("Dual scalar solve does not support vector component diagonal corrections");
-        }
+        validateDualSolve(ls, error);
 
         // Share immutable sparsity, but keep all numeric storage separate from ls.
         LinearSystem<scalar> primalSystem(
@@ -174,6 +171,11 @@ public:
             ),
             primalValues(ls.boundaryRhs())
         );
+#ifdef NF_WITH_MPI_SUPPORT
+        primalSystem.commPattern() = ls.commPattern();
+        const bool distributed = !ls.commPattern().sendCounts.empty();
+        detail::DistributedApplyCache tangentCache;
+#endif
         auto primalSolution = primalValues(field);
         auto stats = solve(primalSystem, primalSolution);
         auto output = field.view();
@@ -191,6 +193,15 @@ public:
         auto xk = tangentSolution.view();
         for (int slot = 0; slot < NDeriv; ++slot)
         {
+#ifdef NF_WITH_MPI_SUPPORT
+            if (distributed)
+            {
+                formDistributedTangentRhs(
+                    ls, field, slot, primalSolution, primalSystem.rhs(), tangentSolution, tangentCache
+                );
+            }
+            else
+#endif
             parallelFor(
                 exec_, {0, field.size()},
                 NEON_LAMBDA(const localIdx row) {
@@ -225,7 +236,6 @@ public:
     /// Statistics are grouped by pass (primal, then derivative slots); the number
     /// of entries per pass follows the selected backend's vector-solve mode.
     /// Shared matrices also support per-component transform-BC diagonal corrections.
-    /// Distributed systems remain unsupported.
     template<int NDeriv, typename MatrixValue>
         requires(
             std::is_same_v<MatrixValue, Dual<scalar, NDeriv>>
@@ -236,39 +246,45 @@ public:
         Vector<Vec3T<Dual<scalar, NDeriv>>>& field
     ) const
     {
+        const char* error = nullptr;
         if (ls.exec() != field.exec() || ls.exec() != exec_
             || field.size() != ls.rhs().size()
             || ls.matrix().sparsity()->dimension().cols != field.size())
         {
-            NF_THROW("Dual vector solve requires a square system and matching solution size/executor");
+            error = "Dual vector solve requires a square system and matching solution size/executor";
         }
-        if (field.data() == ls.rhs().data())
+        else if (field.size() > 0 && field.data() == ls.rhs().data())
         {
-            NF_THROW("Dual vector solve requires separate RHS and solution storage");
+            error = "Dual vector solve requires separate RHS and solution storage";
         }
-        if (ls.offDiagonalMatrix().values().size() != 0)
-        {
-            NF_THROW("Dual vector solve does not yet support off-process matrix contributions");
-        }
-#ifdef NF_WITH_MPI_SUPPORT
-        if (!ls.commPattern().sendCounts.empty())
-        {
-            NF_THROW("Dual vector solve does not yet support distributed systems");
-        }
-#endif
         const bool hasDiagonalCorrection = ls.diagCmpt() && ls.diagCmpt()->size() > 0;
-        if (hasDiagonalCorrection)
+        bool useDiagonalCorrection = hasDiagonalCorrection;
+#ifdef NF_WITH_MPI_SUPPORT
+        const bool distributed = !ls.commPattern().sendCounts.empty();
+        if (distributed)
+        {
+            mpi::allReduce(useDiagonalCorrection, mpi::ReduceOp::Lor, ls.commPattern().env.comm());
+        }
+        detail::DistributedApplyCache tangentCache;
+#endif
+        if (useDiagonalCorrection)
         {
             if constexpr (!std::is_same_v<MatrixValue, Dual<scalar, NDeriv>>)
             {
-                NF_THROW("Dual transform-BC corrections require a shared scalar coefficient matrix");
+                error = "Dual transform-BC corrections require a shared scalar coefficient matrix";
             }
-            if (ls.diagCmpt()->size() != field.size() || ls.diagCmpt()->exec() != exec_
-                || !ls.faceToMatrixAddress())
+            else if (ls.rhs().size() == 0)
             {
-                NF_THROW("Dual transform-BC corrections require matching size/executor and diagonal addressing");
+                error = "Dual transform-BC corrections require owned rows on every MPI rank";
+            }
+            else if (!ls.faceToMatrixAddress()
+                     || (hasDiagonalCorrection
+                         && (ls.diagCmpt()->size() != field.size() || ls.diagCmpt()->exec() != exec_)))
+            {
+                error = "Dual transform-BC corrections require matching size/executor and diagonal addressing";
             }
         }
+        validateDualSolve(ls, error);
 
         using PrimalMatrixValue = std::conditional_t<
             std::is_same_v<MatrixValue, Dual<scalar, NDeriv>>, scalar, Vec3>;
@@ -286,9 +302,13 @@ public:
             ),
             primalValues(ls.boundaryRhs())
         );
-        if (hasDiagonalCorrection)
+#ifdef NF_WITH_MPI_SUPPORT
+        primalSystem.commPattern() = ls.commPattern();
+#endif
+        if (useDiagonalCorrection)
         {
-            primalSystem.ensureDiagCmpt() = primalValues(*ls.diagCmpt());
+            auto& diagonal = primalSystem.ensureDiagCmpt();
+            if (hasDiagonalCorrection) diagonal = primalValues(*ls.diagCmpt());
         }
         auto primalSolution = primalValues(field);
         auto stats = solve(primalSystem, primalSolution);
@@ -311,6 +331,15 @@ public:
             ? ls.diagCmpt()->view() : View<Vec3T<Dual<scalar, NDeriv>>> {};
         for (int slot = 0; slot < NDeriv; ++slot)
         {
+#ifdef NF_WITH_MPI_SUPPORT
+            if (distributed)
+            {
+                formDistributedTangentRhs(
+                    ls, field, slot, primalSolution, primalSystem.rhs(), tangentSolution, tangentCache
+                );
+            }
+            else
+#endif
             parallelFor(
                 exec_, {0, field.size()},
                 NEON_LAMBDA(const localIdx row) {
@@ -385,6 +414,52 @@ public:
     }
 
 private:
+
+    template<typename M, typename V>
+    static void validateDualSolve(const LinearSystem<M, V>& ls, const char* error)
+    {
+#ifdef NF_WITH_MPI_SUPPORT
+        if (!ls.commPattern().sendCounts.empty())
+        {
+#if !NF_WITH_GINKGO
+            NF_THROW("Distributed dual solve requires Ginkgo support");
+#endif
+            bool invalid = error != nullptr;
+            mpi::allReduce(invalid, mpi::ReduceOp::Lor, ls.commPattern().env.comm());
+            if (invalid) NF_THROW(error ? error : "Invalid dual solve input on another MPI rank");
+            return;
+        }
+#endif
+        if (error) NF_THROW(error);
+        if (ls.offDiagonalMatrix().values().size() != 0)
+        {
+            NF_THROW("Dual solve requires a communication pattern for off-process contributions");
+        }
+    }
+
+#ifdef NF_WITH_MPI_SUPPORT
+    template<typename M, typename V, typename W>
+    static void formDistributedTangentRhs(
+        const LinearSystem<M, V>& ls, const Vector<V>& field, int slot,
+        const Vector<W>& primalSolution, Vector<W>& rhs, Vector<W>& guess,
+        detail::DistributedApplyCache& cache
+    )
+    {
+        detail::applyDistributedSlot(ls, slot, primalSolution, rhs, cache);
+        const auto initial = field.view();
+        const auto dualRhs = ls.rhs().view();
+        const auto tangentRhs = rhs.view();
+        const auto tangentGuess = guess.view();
+        parallelFor(
+            ls.exec(), field.range(),
+            NEON_LAMBDA(localIdx row) {
+                tangentRhs[row] = detail::slotValue(dualRhs[row], slot) - tangentRhs[row];
+                tangentGuess[row] = detail::slotValue(initial[row], slot);
+            },
+            "formDistributedTangentRhs"
+        );
+    }
+#endif
 
     template<int NDeriv>
     static Vector<Vec3> primalValues(const Vector<Vec3T<Dual<scalar, NDeriv>>>& values)

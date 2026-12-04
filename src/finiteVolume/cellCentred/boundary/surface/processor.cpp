@@ -4,6 +4,7 @@
 
 #include <utility>
 
+#include "NeoN/ad/vec3.hpp"
 #include "NeoN/core/parallelAlgorithms.hpp"
 #include "NeoN/core/primitives/label.hpp"
 #include "NeoN/core/primitives/scalar.hpp"
@@ -70,4 +71,6 @@ namespace NeoN::finiteVolume::cellCentred::surfaceBoundary
 {
 template class Processor<scalar>;
 template class Processor<Vec3>;
+template class Processor<ad::Scalar>;
+template class Processor<ad::Vec3>;
 }

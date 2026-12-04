@@ -9,6 +9,7 @@
 #include "NeoN/distributed/communicationPattern.hpp"
 #include "NeoN/core/vector/vectorFreeFunctions.hpp"
 #include "NeoN/core/error.hpp"
+#include "NeoN/linearAlgebra/distributedMatrixApply.hpp"
 
 #include <memory>
 #include <vector>
@@ -664,6 +665,82 @@ template std::
     createGkoMtxDist<
         localIdx>(std::shared_ptr<const gko::Executor>, const gko::experimental::mpi::communicator&, const CSRMatrix<scalar, localIdx>&, const COOMatrix<scalar, localIdx>&, const CommunicationPattern&, std::shared_ptr<gko::experimental::distributed::index_map<label, gko::int64>>&, std::shared_ptr<gko::matrix::Coo<scalar, localIdx>>&);
 
+}
+
+namespace NeoN::la::detail
+{
+struct DistributedMatrixApplyCache
+{
+    std::shared_ptr<gko::experimental::distributed::index_map<label, gko::int64>> indexMap;
+    std::shared_ptr<gko::matrix::Coo<scalar, localIdx>> offRankMatrix;
+};
+
+template<typename V>
+void applyScalarDistributedMatrix(
+    const CSRMatrix<scalar, localIdx>& matrix, const COOMatrix<scalar, localIdx>& offRank,
+    const CommunicationPattern& pattern, const Vector<V>& input, Vector<V>& output,
+    DistributedApplyCache& cache
+)
+{
+    if (!cache)
+    {
+        cache = std::make_shared<DistributedMatrixApplyCache>();
+    }
+    fence(matrix.exec());
+    const auto exec = ginkgo::getGkoExecutor(matrix.exec());
+    const gko::experimental::mpi::communicator comm(pattern.env.comm(), !pattern.env.gpuAwareMpi());
+    const auto op = ginkgo::createGkoMtxDist(
+        exec, comm, matrix, offRank, pattern, cache->indexMap, cache->offRankMatrix
+    );
+    const auto x = ginkgo::gkoConstVecViewDist(exec, comm, input.data(), input.size());
+    const auto y = ginkgo::gkoVecViewDist(exec, comm, output.data(), output.size());
+    op->apply(x, y);
+    exec->synchronize();
+}
+
+void applyDistributed(
+    const CSRMatrix<scalar, localIdx>& matrix, const COOMatrix<scalar, localIdx>& offRank,
+    const CommunicationPattern& pattern, const Vector<scalar>& input, Vector<scalar>& output,
+    DistributedApplyCache& cache
+)
+{
+    applyScalarDistributedMatrix(matrix, offRank, pattern, input, output, cache);
+}
+
+void applyDistributed(
+    const CSRMatrix<scalar, localIdx>& matrix, const COOMatrix<scalar, localIdx>& offRank,
+    const CommunicationPattern& pattern, const Vector<Vec3>& input, Vector<Vec3>& output,
+    DistributedApplyCache& cache
+)
+{
+    applyScalarDistributedMatrix(matrix, offRank, pattern, input, output, cache);
+}
+
+template<unsigned int I>
+void applyDistributedComponent(
+    const CSRMatrix<Vec3, localIdx>& matrix, const COOMatrix<Vec3, localIdx>& offRank,
+    const CommunicationPattern& pattern, const Vector<Vec3>& input, Vector<Vec3>& output,
+    DistributedApplyCache& cache
+)
+{
+    const CSRMatrix<scalar, localIdx> local {getComponent<I>(matrix.values()), matrix.sparsity()};
+    const COOMatrix<scalar, localIdx> remote {getComponent<I>(offRank.values()), offRank.sparsity()};
+    const auto x = getComponent<I>(input);
+    Vector<scalar> y(output.exec(), output.size());
+    applyScalarDistributedMatrix(local, remote, pattern, x, y, cache);
+    setComponent<I>(y, output);
+}
+
+void applyDistributed(
+    const CSRMatrix<Vec3, localIdx>& matrix, const COOMatrix<Vec3, localIdx>& offRank,
+    const CommunicationPattern& pattern, const Vector<Vec3>& input, Vector<Vec3>& output,
+    DistributedApplyCache& cache
+)
+{
+    applyDistributedComponent<0>(matrix, offRank, pattern, input, output, cache);
+    applyDistributedComponent<1>(matrix, offRank, pattern, input, output, cache);
+    applyDistributedComponent<2>(matrix, offRank, pattern, input, output, cache);
+}
 }
 
 #endif // NF_WITH_MPI_SUPPORT
