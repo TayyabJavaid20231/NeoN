@@ -1,0 +1,4 @@
+Reference on CUDA device 0 at k=5, residual 3.68923e-13. Wrote "results/reference.csv"
+Converged after 6 evaluations on CUDA device 0 at k=5, loss=1.93996e-19
+cuda_device,nx,ny,passive_ms,active_ms
+0,128,128,212.668,108.152

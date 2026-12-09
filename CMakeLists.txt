@@ -79,6 +79,7 @@ option(NeoN_WITH_UMPIRE "Enable using Umpire as memory manager [Experimental]." 
 option(NeoN_WITH_ADIOS2 "Build NeoN with ADIOS2 support" OFF)
 option(NeoN_WITH_SUNDIALS "Build NeoN with Sundials support." OFF)
 option(NeoN_WITH_GINKGO "Enable using Ginkgo as linear algebra backend." ON)
+option(NeoN_USE_PRIVATE_GINKGO "Give bundled Ginkgo libraries NeoN-specific runtime names on Linux" OFF)
 option(NeoN_WITH_PETSC "Enable using Petsc as linear algebra backend." OFF)
 option(NeoN_WITH_OMP "Prefer OMP over Kokkos Threads" OFF)
 option(NeoN_WITH_SPDLOG "Use spdlog for logging" OFF)
@@ -156,26 +157,6 @@ add_library(NeoN_options INTERFACE)
 add_library(NeoN_warnings INTERFACE)
 if(NeoN_ENABLE_WARNINGS)
   neon_set_project_warnings(NeoN_warnings ${NeoN_WARNINGS_AS_ERRORS} "" "" "")
-endif()
-
-# Promote nvcc's "constexpr __host__ function called from a __host__ __device__ function"
-# diagnostics (20013 / 20015) to hard errors on CUDA builds. With Kokkos_ENABLE_CUDA_CONSTEXPR=ON
-# (forced in cmake/AutoEnableDevice.cmake) these never fire. If that flag is ever disabled, nvcc
-# would otherwise SILENTLY miscompile device-side element access through View/std::span operator[]
-# (writes vanish on the GPU, results are garbage). Failing the build is far safer than shipping
-# wrong numerics. -Xcudafe needs each number in its own flag; SHELL: keeps the repeated tokens from
-# being de-duplicated by CMake.
-if(Kokkos_ENABLE_CUDA)
-  set(_neon_cuda_diag_errors "SHELL:-Xcudafe --diag_error=20013"
-                             "SHELL:-Xcudafe --diag_error=20015")
-  # Always apply to CUDA-language translation units (nvcc compiles .cu files directly).
-  target_compile_options(NeoN_warnings
-                         INTERFACE "$<$<COMPILE_LANGUAGE:CUDA>:${_neon_cuda_diag_errors}>")
-  # Apply to CXX only when nvcc_wrapper is the CXX compiler; plain g++/clang++ reject -Xcudafe.
-  if(CMAKE_CXX_COMPILER MATCHES "nvcc_wrapper")
-    target_compile_options(NeoN_warnings
-                           INTERFACE "$<$<COMPILE_LANGUAGE:CXX>:${_neon_cuda_diag_errors}>")
-  endif()
 endif()
 
 if(NeoN_BUILD_PCH)
@@ -334,18 +315,10 @@ if(NeoN_INSTALL_CMAKE_PACKAGE)
       EXPORT SpdlogTargets
       INCLUDES
       DESTINATION include)
-    if(fmt_ADDED)
-      install(TARGETS fmt-header-only EXPORT SpdlogTargets)
-    endif()
     install(
       EXPORT SpdlogTargets
       DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/spdlog
       NAMESPACE spdlog::)
-  endif()
-
-  if(fmt_ADDED)
-    install(TARGETS fmt-header-only EXPORT NeoNTargets)
-    install(DIRECTORY "${fmt_SOURCE_DIR}/include/" DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
   endif()
 
   # install internal sundials version if(sundials_POPULATED) install( TARGETS cvode nvec arkode

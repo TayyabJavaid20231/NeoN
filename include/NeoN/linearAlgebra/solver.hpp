@@ -103,6 +103,66 @@ protected:
     const Executor exec_;
 };
 
+namespace detail
+{
+
+// NVCC requires extended lambdas to be defined outside private member functions.
+#ifdef NF_WITH_MPI_SUPPORT
+template<typename M, typename V, typename W>
+void formDistributedTangentRhs(
+    const LinearSystem<M, V>& ls, const Vector<V>& field, int slot,
+    const Vector<W>& primalSolution, Vector<W>& rhs, Vector<W>& guess,
+    DistributedApplyCache& cache
+)
+{
+    applyDistributedSlot(ls, slot, primalSolution, rhs, cache);
+    const auto initial = field.view();
+    const auto dualRhs = ls.rhs().view();
+    const auto tangentRhs = rhs.view();
+    const auto tangentGuess = guess.view();
+    parallelFor(
+        ls.exec(), field.range(),
+        NEON_LAMBDA(localIdx row) {
+            tangentRhs[row] = slotValue(dualRhs[row], slot) - tangentRhs[row];
+            tangentGuess[row] = slotValue(initial[row], slot);
+        },
+        "formDistributedTangentRhs"
+    );
+}
+#endif
+
+template<int NDeriv>
+Vector<Vec3> primalValues(const Vector<Vec3T<Dual<scalar, NDeriv>>>& values)
+{
+    Vector<Vec3> result(values.exec(), values.size());
+    const auto input = values.view();
+    auto output = result.view();
+    parallelFor(
+        values.exec(), {0, values.size()},
+        NEON_LAMBDA(const localIdx i) {
+            for (int c = 0; c < 3; ++c) output[i][c] = input[i][c].value();
+        },
+        "extractDualVectorPrimalValues"
+    );
+    return result;
+}
+
+template<int NDeriv>
+Vector<scalar> primalValues(const Vector<Dual<scalar, NDeriv>>& values)
+{
+    Vector<scalar> result(values.exec(), values.size());
+    const auto input = values.view();
+    auto output = result.view();
+    parallelFor(
+        values.exec(), {0, values.size()},
+        NEON_LAMBDA(const localIdx i) { output[i] = input[i].value(); },
+        "extractDualPrimalValues"
+    );
+    return result;
+}
+
+} // namespace detail
+
 class Solver
 {
 
@@ -159,24 +219,24 @@ public:
         // Share immutable sparsity, but keep all numeric storage separate from ls.
         LinearSystem<scalar> primalSystem(
             CSRMatrix<scalar, localIdx>(
-                primalValues(ls.matrix().values()), ls.matrix().sparsity(),
+                detail::primalValues(ls.matrix().values()), ls.matrix().sparsity(),
                 ls.faceToMatrixAddress()
             ),
-            primalValues(ls.rhs()),
+            detail::primalValues(ls.rhs()),
             COOMatrix<scalar, localIdx>(
-                primalValues(ls.offDiagonalMatrix().values()), ls.offDiagonalMatrix().sparsity()
+                detail::primalValues(ls.offDiagonalMatrix().values()), ls.offDiagonalMatrix().sparsity()
             ),
             COOMatrix<scalar, localIdx>(
-                primalValues(ls.boundaryMatrix().values()), ls.boundaryMatrix().sparsity()
+                detail::primalValues(ls.boundaryMatrix().values()), ls.boundaryMatrix().sparsity()
             ),
-            primalValues(ls.boundaryRhs())
+            detail::primalValues(ls.boundaryRhs())
         );
 #ifdef NF_WITH_MPI_SUPPORT
         primalSystem.commPattern() = ls.commPattern();
         const bool distributed = !ls.commPattern().sendCounts.empty();
         detail::DistributedApplyCache tangentCache;
 #endif
-        auto primalSolution = primalValues(field);
+        auto primalSolution = detail::primalValues(field);
         auto stats = solve(primalSystem, primalSolution);
         auto output = field.view();
         const auto x0 = primalSolution.view();
@@ -196,7 +256,7 @@ public:
 #ifdef NF_WITH_MPI_SUPPORT
             if (distributed)
             {
-                formDistributedTangentRhs(
+                detail::formDistributedTangentRhs(
                     ls, field, slot, primalSolution, primalSystem.rhs(), tangentSolution, tangentCache
                 );
             }
@@ -290,17 +350,17 @@ public:
             std::is_same_v<MatrixValue, Dual<scalar, NDeriv>>, scalar, Vec3>;
         LinearSystem<PrimalMatrixValue, Vec3> primalSystem(
             CSRMatrix<PrimalMatrixValue, localIdx>(
-                primalValues(ls.matrix().values()), ls.matrix().sparsity(),
+                detail::primalValues(ls.matrix().values()), ls.matrix().sparsity(),
                 ls.faceToMatrixAddress()
             ),
-            primalValues(ls.rhs()),
+            detail::primalValues(ls.rhs()),
             COOMatrix<PrimalMatrixValue, localIdx>(
-                primalValues(ls.offDiagonalMatrix().values()), ls.offDiagonalMatrix().sparsity()
+                detail::primalValues(ls.offDiagonalMatrix().values()), ls.offDiagonalMatrix().sparsity()
             ),
             COOMatrix<PrimalMatrixValue, localIdx>(
-                primalValues(ls.boundaryMatrix().values()), ls.boundaryMatrix().sparsity()
+                detail::primalValues(ls.boundaryMatrix().values()), ls.boundaryMatrix().sparsity()
             ),
-            primalValues(ls.boundaryRhs())
+            detail::primalValues(ls.boundaryRhs())
         );
 #ifdef NF_WITH_MPI_SUPPORT
         primalSystem.commPattern() = ls.commPattern();
@@ -308,9 +368,9 @@ public:
         if (useDiagonalCorrection)
         {
             auto& diagonal = primalSystem.ensureDiagCmpt();
-            if (hasDiagonalCorrection) diagonal = primalValues(*ls.diagCmpt());
+            if (hasDiagonalCorrection) diagonal = detail::primalValues(*ls.diagCmpt());
         }
-        auto primalSolution = primalValues(field);
+        auto primalSolution = detail::primalValues(field);
         auto stats = solve(primalSystem, primalSolution);
         auto output = field.view();
         const auto x0 = primalSolution.view();
@@ -334,7 +394,7 @@ public:
 #ifdef NF_WITH_MPI_SUPPORT
             if (distributed)
             {
-                formDistributedTangentRhs(
+                detail::formDistributedTangentRhs(
                     ls, field, slot, primalSolution, primalSystem.rhs(), tangentSolution, tangentCache
                 );
             }
@@ -435,60 +495,6 @@ private:
         {
             NF_THROW("Dual solve requires a communication pattern for off-process contributions");
         }
-    }
-
-#ifdef NF_WITH_MPI_SUPPORT
-    template<typename M, typename V, typename W>
-    static void formDistributedTangentRhs(
-        const LinearSystem<M, V>& ls, const Vector<V>& field, int slot,
-        const Vector<W>& primalSolution, Vector<W>& rhs, Vector<W>& guess,
-        detail::DistributedApplyCache& cache
-    )
-    {
-        detail::applyDistributedSlot(ls, slot, primalSolution, rhs, cache);
-        const auto initial = field.view();
-        const auto dualRhs = ls.rhs().view();
-        const auto tangentRhs = rhs.view();
-        const auto tangentGuess = guess.view();
-        parallelFor(
-            ls.exec(), field.range(),
-            NEON_LAMBDA(localIdx row) {
-                tangentRhs[row] = detail::slotValue(dualRhs[row], slot) - tangentRhs[row];
-                tangentGuess[row] = detail::slotValue(initial[row], slot);
-            },
-            "formDistributedTangentRhs"
-        );
-    }
-#endif
-
-    template<int NDeriv>
-    static Vector<Vec3> primalValues(const Vector<Vec3T<Dual<scalar, NDeriv>>>& values)
-    {
-        Vector<Vec3> result(values.exec(), values.size());
-        const auto input = values.view();
-        auto output = result.view();
-        parallelFor(
-            values.exec(), {0, values.size()},
-            NEON_LAMBDA(const localIdx i) {
-                for (int c = 0; c < 3; ++c) output[i][c] = input[i][c].value();
-            },
-            "extractDualVectorPrimalValues"
-        );
-        return result;
-    }
-
-    template<int NDeriv>
-    static Vector<scalar> primalValues(const Vector<Dual<scalar, NDeriv>>& values)
-    {
-        Vector<scalar> result(values.exec(), values.size());
-        const auto input = values.view();
-        auto output = result.view();
-        parallelFor(
-            values.exec(), {0, values.size()},
-            NEON_LAMBDA(const localIdx i) { output[i] = input[i].value(); },
-            "extractDualPrimalValues"
-        );
-        return result;
     }
 
     const Executor exec_;

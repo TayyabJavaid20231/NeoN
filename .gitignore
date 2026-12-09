@@ -39,6 +39,7 @@ lex.yy.c
 # Top-level build directories
 build/
 
+
 # Reinstate wmake rules that might look like build directories
 !/wmake/rules/*/
 
@@ -100,3 +101,6 @@ CLAUDE.md
 scripts/
 results/*
 *.csv
+
+build_gpu_mpi/
+build_tmp/

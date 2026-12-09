@@ -5,6 +5,11 @@
 add_library(NeoN ${NeoN_LIB_TYPE})
 add_library(NeoN::NeoN ALIAS NeoN) # dummy target
 
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  # Bundled libraries such as Ginkgo are installed alongside libNeoN.
+  set_property(TARGET NeoN APPEND PROPERTY INSTALL_RPATH "$ORIGIN")
+endif()
+
 include(GNUInstallDirs)
 
 set(NeoN_SRCS
