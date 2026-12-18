@@ -74,7 +74,7 @@ cpmaddpackage(
   GIT_TAG
   ${NeoN_FMT_VERSION}
   OPTIONS
-  "FMT_INSTALL OFF"
+  "FMT_INSTALL ${NeoN_INSTALL_CMAKE_PACKAGE}"
   SYSTEM
   YES)
 
@@ -243,6 +243,13 @@ if(${NeoN_WITH_GINKGO})
     message(STATUS "Using system-installed Ginkgo (version: ${Ginkgo_VERSION})")
   else()
     message(STATUS "System Ginkgo not found — fetching from GitHub via CPM.cmake...")
+    if(Kokkos_ENABLE_CUDA)
+      # Backport upstream CUDA 13 fixes while keeping the Ginkgo API used by NeoN.
+      set(NeoN_GINKGO_PATCH
+          PATCH_COMMAND ${CMAKE_COMMAND}
+          "-DPATCH_FILE=${CMAKE_CURRENT_LIST_DIR}/patches/ginkgo_cuda_13.patch"
+          -P "${CMAKE_CURRENT_LIST_DIR}/ApplyGitPatch.cmake")
+    endif()
     cpmaddpackage(
       NAME
       Ginkgo
@@ -252,6 +259,7 @@ if(${NeoN_WITH_GINKGO})
       ginkgo-project/ginkgo
       GIT_TAG
       ${NeoN_GINKGO_TAG}
+      ${NeoN_GINKGO_PATCH}
       SYSTEM
       YES
       OPTIONS
@@ -264,6 +272,16 @@ if(${NeoN_WITH_GINKGO})
       "GINKGO_BUILD_PAPI_SDE OFF"
       "GINKGO_BUILD_CUDA ${Kokkos_ENABLE_CUDA}"
       "GINKGO_BUILD_HIP ${Kokkos_ENABLE_HIP}")
+    if(NeoN_USE_PRIVATE_GINKGO AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+      # Conda may provide an incompatible Ginkgo with the same upstream version.
+      string(SUBSTRING "${NeoN_GINKGO_TAG}" 0 10 ginkgo_revision)
+      set(ginkgo_private_version "${NeoN_GINKGO_VERSION}-neon-${ginkgo_revision}")
+      foreach(ginkgo_target IN ITEMS ginkgo ginkgo_device ginkgo_reference ginkgo_omp ginkgo_cuda
+                                     ginkgo_hip ginkgo_dpcpp)
+        set_target_properties("${ginkgo_target}" PROPERTIES VERSION "${ginkgo_private_version}"
+                                                             SOVERSION "${ginkgo_private_version}")
+      endforeach()
+    endif()
   endif()
 endif()
 

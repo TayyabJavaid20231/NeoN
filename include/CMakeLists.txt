@@ -19,6 +19,17 @@ if(NeoN_WITH_KOKKOS)
   target_link_libraries(NeoN_public_api INTERFACE Kokkos::kokkos)
   if(Kokkos_ENABLE_CUDA)
     target_compile_definitions(NeoN_public_api INTERFACE NEON_ENABLE_CUDA=1)
+    # View calls constexpr std::span methods in device code. Installed Kokkos may omit the flag
+    # that enables those calls, so also treat nvcc's invalid host-call diagnostics as errors.
+    set(_neon_nvcc_flags "--expt-relaxed-constexpr" "SHELL:-Xcudafe --diag_error=20013"
+                         "SHELL:-Xcudafe --diag_error=20015")
+    target_compile_options(
+      NeoN_public_api INTERFACE "$<$<COMPILE_LANG_AND_ID:CUDA,NVIDIA>:${_neon_nvcc_flags}>")
+    get_property(_neon_compile_launcher GLOBAL PROPERTY RULE_LAUNCH_COMPILE)
+    if(CMAKE_CXX_COMPILER MATCHES "nvcc_wrapper" OR _neon_compile_launcher MATCHES "nvcc_wrapper")
+      target_compile_options(
+        NeoN_public_api INTERFACE "$<$<COMPILE_LANGUAGE:CXX>:${_neon_nvcc_flags}>")
+    endif()
   endif()
   if(Kokkos_ENABLE_HIP)
     target_compile_definitions(NeoN_public_api INTERFACE NEON_ENABLE_HIP=1)

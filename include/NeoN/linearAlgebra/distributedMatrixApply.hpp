@@ -64,8 +64,10 @@ KOKKOS_INLINE_FUNCTION auto slotValue(const T& value, int slot)
     }
 }
 
+// NVCC requires an explicit return type for the function enclosing NEON_LAMBDA.
 template<typename T>
 auto extractSlot(const Vector<T>& values, int slot)
+    -> Vector<decltype(slotValue(std::declval<const T&>(), slot))>
 {
     using Passive = decltype(slotValue(std::declval<const T&>(), slot));
     Vector<Passive> result(values.exec(), values.size());

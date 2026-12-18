@@ -19,6 +19,12 @@ set_target_properties(
                   EXPORT_PROPERTIES "NeoN_DEFAULT_AD_WIDTH;NeoN_AD_CUDA_LANGUAGE")
 
 target_include_directories(NeoN PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  # Bundled libraries such as Ginkgo are installed alongside libNeoN.
+  set_property(TARGET NeoN APPEND PROPERTY INSTALL_RPATH "$ORIGIN")
+endif()
+
+include(GNUInstallDirs)
 
 set(NeoN_SRCS
     ${NeoN_AD_SOURCES}

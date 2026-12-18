@@ -82,18 +82,19 @@ void SourceTerm<ValueType, CoeffType>::implicitOperation(
     assembleImplicit(ls);
 }
 
-template<typename ValueType, typename CoeffType>
-template<typename AssemblyType>
-void SourceTerm<ValueType, CoeffType>::assembleImplicit(la::LinearSystem<AssemblyType, ValueType>& ls) const
+namespace
 {
-    if (!spCoeff_)
-    {
-        NF_ERROR_EXIT("Not implemented");
-    }
+// NVCC rejects extended lambdas defined in private member functions.
+template<typename AssemblyType, typename ValueType, typename CoeffType, typename Scaling>
+void addImplicitDiagonal(
+    la::LinearSystem<AssemblyType, ValueType>& ls,
+    const VolumeField<CoeffType>& spCoeff,
+    const Scaling& operatorScaling
+)
+{
     // Sp implicit: diagonal += scaling * spCoeff * volume
-    const auto operatorScaling = this->getCoefficient();
-    const auto vol = spCoeff_->mesh().cellVolumes().view();
-    const auto [coeff] = views(spCoeff_->internalVector());
+    const auto vol = spCoeff.mesh().cellVolumes().view();
+    const auto [coeff] = views(spCoeff.internalVector());
     auto values = ls.matrix().values().view();
     const auto ma = ls.faceToMatrixAddress()->view(ls.matrix().sparsity()->rowOffs().view());
 
@@ -106,6 +107,18 @@ void SourceTerm<ValueType, CoeffType>::assembleImplicit(la::LinearSystem<Assembl
         },
         "Sp::implicitOperation"
     );
+}
+} // namespace
+
+template<typename ValueType, typename CoeffType>
+template<typename AssemblyType>
+void SourceTerm<ValueType, CoeffType>::assembleImplicit(la::LinearSystem<AssemblyType, ValueType>& ls) const
+{
+    if (!spCoeff_)
+    {
+        NF_ERROR_EXIT("Not implemented");
+    }
+    addImplicitDiagonal(ls, *spCoeff_, this->getCoefficient());
 }
 
 
