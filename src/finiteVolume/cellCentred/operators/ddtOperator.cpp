@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+#include "ad/instantiationTypes.hpp"
 #include "NeoN/core/parallelAlgorithms.hpp"
 #include "NeoN/core/database/oldTimeCollection.hpp"
 #include "NeoN/finiteVolume/cellCentred/operators/ddtOperator.hpp"
@@ -256,18 +257,26 @@ void DdtOperator<ValueType>::read(const Input& input)
 }
 
 // instantiate the template class
+#if NEON_INSTANTIATE_PASSIVE
 template class DdtOperator<scalar>;
 template class DdtOperator<Vec3>;
-template class DdtOperator<ad::Scalar>;
-template class DdtOperator<ad::Vec3>;
+#endif
+#if NEON_INSTANTIATE_ACTIVE
+template class DdtOperator<ad::instantiation::Scalar>;
+template class DdtOperator<ad::instantiation::Vec3>;
+#endif
 
 // The scalar-matrix implicitOperation is a constrained member template (disabled for scalar
 // fields), so it is not covered by the class instantiation above; instantiate it explicitly
 // for the Vec3 segregated vector-solve form.
+#if NEON_INSTANTIATE_PASSIVE
 template void
 DdtOperator<Vec3>::implicitOperation<Vec3>(la::LinearSystem<scalar, Vec3>&, scalar, scalar) const;
+#endif
 
-template void DdtOperator<ad::Vec3>::implicitOperation<ad::Vec3>(
-    la::LinearSystem<ad::Scalar, ad::Vec3>&, scalar, scalar) const;
+#if NEON_INSTANTIATE_ACTIVE
+template void DdtOperator<ad::instantiation::Vec3>::implicitOperation<ad::instantiation::Vec3>(
+    la::LinearSystem<ad::instantiation::Scalar, ad::instantiation::Vec3>&, scalar, scalar) const;
+#endif
 
 };

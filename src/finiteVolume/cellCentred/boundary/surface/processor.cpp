@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+#include "ad/instantiationTypes.hpp"
 #include <utility>
 
 #include "NeoN/ad/vec3.hpp"
@@ -62,15 +63,21 @@ void setProcBoundaryCoefficients(
     );
 }
 
+#if NEON_INSTANTIATE_PASSIVE
 template void setProcBoundaryCoefficients<scalar>(Field<scalar>&, std::pair<localIdx, localIdx>);
 template void setProcBoundaryCoefficients<Vec3>(Field<Vec3>&, std::pair<localIdx, localIdx>);
+#endif
 
 } // namespace NeoN::finiteVolume::cellCentred::surfaceBoundary::detail
 
 namespace NeoN::finiteVolume::cellCentred::surfaceBoundary
 {
+#if NEON_INSTANTIATE_PASSIVE
 template class Processor<scalar>;
 template class Processor<Vec3>;
-template class Processor<ad::Scalar>;
-template class Processor<ad::Vec3>;
+#endif
+#if NEON_INSTANTIATE_ACTIVE
+template class Processor<ad::instantiation::Scalar>;
+template class Processor<ad::instantiation::Vec3>;
+#endif
 }

@@ -1,0 +1,55 @@
+// SPDX-FileCopyrightText: 2026 NeoN authors
+//
+// SPDX-License-Identifier: MIT
+
+// Included in namespace NeoN, with NEON_AD_BOUNDARY_TYPES naming the active types.
+template class fvcc::VolumeBoundaryFactory<NEON_AD_BOUNDARY_TYPES::Scalar>;
+template class fvcc::VolumeBoundaryFactory<NEON_AD_BOUNDARY_TYPES::Vec3>;
+template class fvcc::VolumeBoundaryFactory<NEON_AD_BOUNDARY_TYPES::Tensor>;
+template class fvcc::VolumeBoundaryFactory<NEON_AD_BOUNDARY_TYPES::SymmTensor>;
+template class fvcc::SurfaceBoundaryFactory<NEON_AD_BOUNDARY_TYPES::Scalar>;
+template class fvcc::SurfaceBoundaryFactory<NEON_AD_BOUNDARY_TYPES::Vec3>;
+template class fvcc::SurfaceBoundaryFactory<NEON_AD_BOUNDARY_TYPES::Tensor>;
+template class fvcc::SurfaceBoundaryFactory<NEON_AD_BOUNDARY_TYPES::SymmTensor>;
+template class fvcc::volumeBoundary::Calculated<NEON_AD_BOUNDARY_TYPES::Scalar>;
+template class fvcc::volumeBoundary::Calculated<NEON_AD_BOUNDARY_TYPES::Vec3>;
+template class fvcc::volumeBoundary::Calculated<NEON_AD_BOUNDARY_TYPES::Tensor>;
+template class fvcc::volumeBoundary::Calculated<NEON_AD_BOUNDARY_TYPES::SymmTensor>;
+template class fvcc::volumeBoundary::FixedValue<NEON_AD_BOUNDARY_TYPES::Scalar>;
+template class fvcc::volumeBoundary::FixedValue<NEON_AD_BOUNDARY_TYPES::Vec3>;
+template class fvcc::volumeBoundary::FixedValue<NEON_AD_BOUNDARY_TYPES::Tensor>;
+template class fvcc::volumeBoundary::FixedValue<NEON_AD_BOUNDARY_TYPES::SymmTensor>;
+template class fvcc::volumeBoundary::Empty<NEON_AD_BOUNDARY_TYPES::Scalar>;
+template class fvcc::volumeBoundary::Empty<NEON_AD_BOUNDARY_TYPES::Vec3>;
+template class fvcc::volumeBoundary::Empty<NEON_AD_BOUNDARY_TYPES::Tensor>;
+template class fvcc::volumeBoundary::Empty<NEON_AD_BOUNDARY_TYPES::SymmTensor>;
+template class fvcc::volumeBoundary::Symmetry<NEON_AD_BOUNDARY_TYPES::Scalar>;
+template class fvcc::volumeBoundary::Symmetry<NEON_AD_BOUNDARY_TYPES::Vec3>;
+template class fvcc::volumeBoundary::FixedGradient<NEON_AD_BOUNDARY_TYPES::Scalar>;
+template class fvcc::volumeBoundary::FixedGradient<NEON_AD_BOUNDARY_TYPES::Vec3>;
+template class fvcc::volumeBoundary::FixedGradient<NEON_AD_BOUNDARY_TYPES::Tensor>;
+template class fvcc::volumeBoundary::FixedGradient<NEON_AD_BOUNDARY_TYPES::SymmTensor>;
+template class fvcc::volumeBoundary::Extrapolated<NEON_AD_BOUNDARY_TYPES::Scalar>;
+template class fvcc::volumeBoundary::Extrapolated<NEON_AD_BOUNDARY_TYPES::Vec3>;
+template class fvcc::volumeBoundary::Extrapolated<NEON_AD_BOUNDARY_TYPES::Tensor>;
+template class fvcc::volumeBoundary::Extrapolated<NEON_AD_BOUNDARY_TYPES::SymmTensor>;
+template class fvcc::volumeBoundary::Slip<NEON_AD_BOUNDARY_TYPES::Scalar>;
+template class fvcc::volumeBoundary::Slip<NEON_AD_BOUNDARY_TYPES::Vec3>;
+template class fvcc::volumeBoundary::InletOutlet<NEON_AD_BOUNDARY_TYPES::Scalar>;
+template class fvcc::volumeBoundary::InletOutlet<NEON_AD_BOUNDARY_TYPES::Vec3>;
+template class fvcc::volumeBoundary::InletOutlet<NEON_AD_BOUNDARY_TYPES::Tensor>;
+template class fvcc::volumeBoundary::InletOutlet<NEON_AD_BOUNDARY_TYPES::SymmTensor>;
+template class fvcc::surfaceBoundary::Calculated<NEON_AD_BOUNDARY_TYPES::Scalar>;
+template class fvcc::surfaceBoundary::Calculated<NEON_AD_BOUNDARY_TYPES::Vec3>;
+template class fvcc::surfaceBoundary::Calculated<NEON_AD_BOUNDARY_TYPES::Tensor>;
+template class fvcc::surfaceBoundary::Calculated<NEON_AD_BOUNDARY_TYPES::SymmTensor>;
+template class fvcc::surfaceBoundary::FixedValue<NEON_AD_BOUNDARY_TYPES::Scalar>;
+template class fvcc::surfaceBoundary::FixedValue<NEON_AD_BOUNDARY_TYPES::Vec3>;
+template class fvcc::surfaceBoundary::FixedValue<NEON_AD_BOUNDARY_TYPES::Tensor>;
+template class fvcc::surfaceBoundary::FixedValue<NEON_AD_BOUNDARY_TYPES::SymmTensor>;
+template class fvcc::surfaceBoundary::Empty<NEON_AD_BOUNDARY_TYPES::Scalar>;
+template class fvcc::surfaceBoundary::Empty<NEON_AD_BOUNDARY_TYPES::Vec3>;
+template class fvcc::surfaceBoundary::Empty<NEON_AD_BOUNDARY_TYPES::Tensor>;
+template class fvcc::surfaceBoundary::Empty<NEON_AD_BOUNDARY_TYPES::SymmTensor>;
+template class fvcc::surfaceBoundary::Symmetry<NEON_AD_BOUNDARY_TYPES::Scalar>;
+template class fvcc::surfaceBoundary::Symmetry<NEON_AD_BOUNDARY_TYPES::Vec3>;

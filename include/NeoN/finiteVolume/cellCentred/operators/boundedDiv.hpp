@@ -109,11 +109,13 @@ void applyBoundedDivDiagonal(
 extern template class BoundedDiv<scalar>;
 extern template class BoundedDiv<Vec3>;
 extern template class BoundedDiv<Vec3, scalar>;
+#if NEON_BUILD_DEFAULT_AD
 extern template class BoundedDiv<ad::Scalar>;
 extern template class BoundedDiv<ad::Vec3>;
 extern template class BoundedDiv<ad::Vec3, ad::Scalar>;
 extern template class BoundedDiv<ad::Scalar, ad::Scalar, ad::Scalar>;
 extern template class BoundedDiv<ad::Vec3, ad::Vec3, ad::Scalar>;
 extern template class BoundedDiv<ad::Vec3, ad::Scalar, ad::Scalar>;
+#endif
 
 } // namespace NeoN::finiteVolume::cellCentred

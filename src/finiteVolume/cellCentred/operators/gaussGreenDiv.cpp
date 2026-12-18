@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+#include "ad/instantiationTypes.hpp"
 #include "NeoN/core/containerFreeFunctions.hpp"
 #include "NeoN/core/parallelAlgorithms.hpp"
 #include "NeoN/finiteVolume/cellCentred/operators/gaussGreenDiv.hpp"
@@ -556,16 +557,21 @@ void GaussGreenDiv<FieldValueType, AssemblyType, FluxType>::div(
     }
 }
 
+#if NEON_INSTANTIATE_PASSIVE
 template class GaussGreenDiv<scalar>;
 template class GaussGreenDiv<Vec3>;
 template class GaussGreenDiv<Vec3, scalar>;
-template class GaussGreenDiv<ad::Scalar>;
-template class GaussGreenDiv<ad::Vec3>;
-template class GaussGreenDiv<ad::Vec3, ad::Scalar>;
-template class GaussGreenDiv<ad::Scalar, ad::Scalar, ad::Scalar>;
-template class GaussGreenDiv<ad::Vec3, ad::Vec3, ad::Scalar>;
-template class GaussGreenDiv<ad::Vec3, ad::Scalar, ad::Scalar>;
+#endif
+#if NEON_INSTANTIATE_ACTIVE
+template class GaussGreenDiv<ad::instantiation::Scalar>;
+template class GaussGreenDiv<ad::instantiation::Vec3>;
+template class GaussGreenDiv<ad::instantiation::Vec3, ad::instantiation::Scalar>;
+template class GaussGreenDiv<ad::instantiation::Scalar, ad::instantiation::Scalar, ad::instantiation::Scalar>;
+template class GaussGreenDiv<ad::instantiation::Vec3, ad::instantiation::Vec3, ad::instantiation::Scalar>;
+template class GaussGreenDiv<ad::instantiation::Vec3, ad::instantiation::Scalar, ad::instantiation::Scalar>;
+#endif
 
+#if NEON_INSTANTIATE_PASSIVE
 template void addDivCorrectionToRhs(
     la::LinearSystem<scalar, scalar>&,
     const SurfaceField<scalar>&,
@@ -584,4 +590,5 @@ template void addDivCorrectionToRhs(
     const SurfaceField<Vec3>&,
     const dsl::CoeffFor<Vec3>
 );
+#endif
 };

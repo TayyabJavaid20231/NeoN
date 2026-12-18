@@ -11,7 +11,10 @@
 namespace NeoN::ad
 {
 
-// This type matches the operator and container specializations compiled into NeoN.
-using Scalar = Dual<NeoN::scalar, nDerivatives>;
+template<int N>
+using ScalarFor = Dual<NeoN::scalar, N>;
+
+// Width of the optional default AD specializations.
+using Scalar = ScalarFor<nDerivatives>;
 
 } // namespace NeoN::ad

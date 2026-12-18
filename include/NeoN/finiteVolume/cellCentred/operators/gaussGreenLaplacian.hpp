@@ -102,11 +102,13 @@ extern template class GaussGreenLaplacian<Vec3>;
 extern template class GaussGreenLaplacian<Vec3, scalar>;
 
 // AD support with the configured derivative capacity and passive geometry/scaling.
+#if NEON_BUILD_DEFAULT_AD
 extern template class GaussGreenLaplacian<ad::Scalar, ad::Scalar, scalar>;
 extern template class GaussGreenLaplacian<ad::Scalar, ad::Scalar, ad::Scalar>;
 extern template class GaussGreenLaplacian<ad::Vec3, ad::Vec3, scalar>;
 extern template class GaussGreenLaplacian<ad::Vec3, ad::Scalar, scalar>;
 extern template class GaussGreenLaplacian<ad::Vec3, ad::Vec3, ad::Scalar>;
 extern template class GaussGreenLaplacian<ad::Vec3, ad::Scalar, ad::Scalar>;
+#endif
 
 } // namespace NeoN

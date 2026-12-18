@@ -1,5 +1,8 @@
 # OpenMP heat diffusion and conductivity fitting
 
+See [Dual_Application_Level](Dual_Application_Level/README.md) to choose the
+derivative width when compiling an OpenMP application.
+
 This example follows the [steady diffusion notebook](../python/AD_2D_Steady_Diffusion.ipynb).
 It solves \(-\nabla\cdot(k\nabla T)=Q\) on a \(32\times32\) unit-square mesh.
 The left side is held at \(T=1\) and the other three sides at \(T=0\).

@@ -29,6 +29,8 @@ project(
   VERSION ${NeoN_CMAKE_VERSION}
   DESCRIPTION "A framework for CFD software")
 
+include(GNUInstallDirs)
+
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_CXX_STANDARD 20)
 if(APPLE)
@@ -58,7 +60,8 @@ option(NeoN_DEFINE_DP_SCALAR "double precision scalar" ON)
 option(NeoN_DEFINE_DP_LABEL "double precision label" OFF)
 option(NeoN_DEFINE_US_IDX "double precision unsigned indices" OFF)
 
-set(NeoN_AD_N_DERIVATIVES 3 CACHE STRING "Forward-mode derivative capacity compiled into NeoN")
+option(NeoN_BUILD_DEFAULT_AD "Compile the default forward-mode AD width into NeoN" ON)
+set(NeoN_AD_N_DERIVATIVES 3 CACHE STRING "Derivative capacity of the default AD build")
 if(NOT NeoN_AD_N_DERIVATIVES MATCHES "^[1-9][0-9]*$" OR
    NeoN_AD_N_DERIVATIVES GREATER 2147483647)
   message(FATAL_ERROR "NeoN_AD_N_DERIVATIVES must be a positive integer representable as int")
@@ -191,8 +194,13 @@ if(NeoN_ENABLE_CLANG_TIDY)
 endif()
 
 add_subdirectory(include)
+include(src/ad/NeoNAD.cmake)
+include(src/ad/NeoNADSources.cmake)
+if(NOT NeoN_BUILD_DEFAULT_AD AND (NeoN_BUILD_TESTS OR NeoN_BUILD_PYTHON_BINDINGS))
+  message(FATAL_ERROR "NeoN_BUILD_TESTS and NeoN_BUILD_PYTHON_BINDINGS require NeoN_BUILD_DEFAULT_AD")
+endif()
 add_subdirectory(src)
-if(NeoN_WITH_GINKGO)
+if(NeoN_WITH_GINKGO AND NeoN_BUILD_DEFAULT_AD)
   add_subdirectory(examples/ad/standalone)
   add_subdirectory(examples/ad/ad_icoFoam_Example)
 endif()
@@ -286,14 +294,22 @@ if(NeoN_INSTALL_CMAKE_PACKAGE)
           DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/NeoN/ad)
   install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/include/NeoN/
           DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/NeoN)
+  foreach(source IN LISTS NeoN_AD_SOURCES)
+    get_filename_component(source_dir "${source}" DIRECTORY)
+    install(FILES "src/${source}" DESTINATION "${CMAKE_INSTALL_DATADIR}/NeoN/src/${source_dir}")
+  endforeach()
+  install(FILES src/ad/NeoNAD.cmake src/ad/NeoNADSources.cmake src/ad/instantiationTypes.hpp
+          DESTINATION "${CMAKE_INSTALL_DATADIR}/NeoN/src/ad")
 
   include(CMakePackageConfigHelpers)
+  set(NeoN_AD_PACKAGE_DIR "${CMAKE_INSTALL_DATADIR}/NeoN/src/ad")
   configure_package_config_file(
     ${CMAKE_CURRENT_SOURCE_DIR}/cmake/NeoNConfig.cmake.in
-    "${CMAKE_CURRENT_BINARY_DIR}/NeoNConfig.cmake"
-    INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/NeoN)
+    "${CMAKE_CURRENT_BINARY_DIR}/cmake_packages/NeoNConfig.cmake"
+    INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/NeoN
+    PATH_VARS NeoN_AD_PACKAGE_DIR)
 
-  install(FILES "${CMAKE_CURRENT_BINARY_DIR}/NeoNConfig.cmake"
+  install(FILES "${CMAKE_CURRENT_BINARY_DIR}/cmake_packages/NeoNConfig.cmake"
           DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/NeoN)
 
   # install internal ginkgo version
@@ -354,6 +370,13 @@ if(NeoN_INSTALL_CMAKE_PACKAGE)
 
   if(NOT kokkos_POPULATED AND NOT umpire_ADDED)
     export(EXPORT NeoNTargets FILE "${CMAKE_CURRENT_BINARY_DIR}/NeoNTargets.cmake")
+    set(NeoN_AD_PACKAGE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/ad")
+    configure_package_config_file(
+      "${CMAKE_CURRENT_SOURCE_DIR}/cmake/NeoNConfig.cmake.in"
+      "${CMAKE_CURRENT_BINARY_DIR}/NeoNConfig.cmake"
+      INSTALL_DESTINATION "${CMAKE_CURRENT_BINARY_DIR}"
+      INSTALL_PREFIX "${CMAKE_CURRENT_BINARY_DIR}"
+      PATH_VARS NeoN_AD_PACKAGE_DIR)
   else()
     message(WARNING "Unable to create NeoNTargets.cmake with bundled Kokkos or Umpire")
   endif()

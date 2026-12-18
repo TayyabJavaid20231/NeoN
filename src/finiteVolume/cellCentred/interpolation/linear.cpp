@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+#include "ad/instantiationTypes.hpp"
 #include <memory>
 
 #include "NeoN/finiteVolume/cellCentred/interpolation/linear.hpp"
@@ -78,23 +79,27 @@ void computeLinearInterpolation(
     template void computeLinearInterpolation<                                                      \
         TYPENAME>(const VolumeField<TYPENAME>&, const SurfaceField<scalar>&, SurfaceField<TYPENAME>&)
 
+#if NEON_INSTANTIATE_PASSIVE
 NF_DECLARE_COMPUTE_IMP_LIN_INT(scalar);
 NF_DECLARE_COMPUTE_IMP_LIN_INT(Vec3);
 NF_DECLARE_COMPUTE_IMP_LIN_INT(Tensor);
 NF_DECLARE_COMPUTE_IMP_LIN_INT(SymmTensor);
+#endif
 
-NF_DECLARE_COMPUTE_IMP_LIN_INT(ad::Scalar);
-template class Linear<ad::Scalar>;
-NF_DECLARE_COMPUTE_IMP_LIN_INT(ad::Vec3);
-template class Linear<ad::Vec3>;
+#if NEON_INSTANTIATE_ACTIVE
+NF_DECLARE_COMPUTE_IMP_LIN_INT(ad::instantiation::Scalar);
+template class Linear<ad::instantiation::Scalar>;
+NF_DECLARE_COMPUTE_IMP_LIN_INT(ad::instantiation::Vec3);
+template class Linear<ad::instantiation::Vec3>;
 
-NF_DECLARE_COMPUTE_IMP_LIN_INT(ad::Tensor);
-template class Linear<ad::Tensor>;
-NF_DECLARE_COMPUTE_IMP_LIN_INT(ad::SymmTensor);
-template class Linear<ad::SymmTensor>;
+NF_DECLARE_COMPUTE_IMP_LIN_INT(ad::instantiation::Tensor);
+template class Linear<ad::instantiation::Tensor>;
+NF_DECLARE_COMPUTE_IMP_LIN_INT(ad::instantiation::SymmTensor);
+template class Linear<ad::instantiation::SymmTensor>;
 
-template class Linear<ad::Scalar, ad::Scalar>;
-template class Linear<ad::Vec3, ad::Scalar>;
+template class Linear<ad::instantiation::Scalar, ad::instantiation::Scalar>;
+template class Linear<ad::instantiation::Vec3, ad::instantiation::Scalar>;
+#endif
 
 // template class Linear<scalar>;
 // template class Linear<Vec3>;

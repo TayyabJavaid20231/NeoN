@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+#include "ad/instantiationTypes.hpp"
 #include "NeoN/core/parallelAlgorithms.hpp"
 #include "NeoN/ad/vec3.hpp"
 #include "NeoN/finiteVolume/cellCentred/operators/sourceTerm.hpp"
@@ -109,14 +110,22 @@ void SourceTerm<ValueType, CoeffType>::assembleImplicit(la::LinearSystem<Assembl
 
 
 // instantiate the template class
+#if NEON_INSTANTIATE_PASSIVE
 template class SourceTerm<scalar>;
 template class SourceTerm<Vec3>;
-template class SourceTerm<ad::Scalar>;
-template class SourceTerm<ad::Vec3>;
-template class SourceTerm<ad::Scalar, ad::Scalar>;
-template class SourceTerm<ad::Vec3, ad::Scalar>;
+#endif
+#if NEON_INSTANTIATE_ACTIVE
+template class SourceTerm<ad::instantiation::Scalar>;
+template class SourceTerm<ad::instantiation::Vec3>;
+template class SourceTerm<ad::instantiation::Scalar, ad::instantiation::Scalar>;
+template class SourceTerm<ad::instantiation::Vec3, ad::instantiation::Scalar>;
+#endif
 
+#if NEON_INSTANTIATE_PASSIVE
 template void SourceTerm<Vec3>::implicitOperation<Vec3>(la::LinearSystem<scalar, Vec3>&) const;
-template void SourceTerm<ad::Vec3>::implicitOperation<ad::Vec3>(la::LinearSystem<ad::Scalar, ad::Vec3>&) const;
-template void SourceTerm<ad::Vec3, ad::Scalar>::implicitOperation<ad::Vec3>(la::LinearSystem<ad::Scalar, ad::Vec3>&) const;
+#endif
+#if NEON_INSTANTIATE_ACTIVE
+template void SourceTerm<ad::instantiation::Vec3>::implicitOperation<ad::instantiation::Vec3>(la::LinearSystem<ad::instantiation::Scalar, ad::instantiation::Vec3>&) const;
+template void SourceTerm<ad::instantiation::Vec3, ad::instantiation::Scalar>::implicitOperation<ad::instantiation::Vec3>(la::LinearSystem<ad::instantiation::Scalar, ad::instantiation::Vec3>&) const;
+#endif
 };

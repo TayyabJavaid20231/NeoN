@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+#include "ad/instantiationTypes.hpp"
 #include "NeoN/core/parallelAlgorithms.hpp"
 #include "NeoN/core/primitives/scalar.hpp"
 #include "NeoN/core/primitives/vec3.hpp"
@@ -70,6 +71,7 @@ void updateProcBoundaryOwnerValue(
     );
 }
 
+#if NEON_INSTANTIATE_PASSIVE
 template void setProcBoundaryCoefficients<scalar>(Field<scalar>&, std::pair<localIdx, localIdx>);
 template void setProcBoundaryCoefficients<Vec3>(Field<Vec3>&, std::pair<localIdx, localIdx>);
 template void setProcBoundaryCoefficients<Tensor>(Field<Tensor>&, std::pair<localIdx, localIdx>);
@@ -80,17 +82,22 @@ template void updateProcBoundaryOwnerValue<
     Vec3>(Field<Vec3>&, const UnstructuredMesh&, std::pair<localIdx, localIdx>);
 template void updateProcBoundaryOwnerValue<
     Tensor>(Field<Tensor>&, const UnstructuredMesh&, std::pair<localIdx, localIdx>);
+#endif
 
 } // namespace NeoN::finiteVolume::cellCentred::volumeBoundary::detail
 
 namespace NeoN::finiteVolume::cellCentred::volumeBoundary
 {
+#if NEON_INSTANTIATE_PASSIVE
 template class Processor<scalar>;
 template class Processor<Vec3>;
 // Tensor processor BC: the gradient of a Vec3 field is a Tensor cell field, and the corrected /
 // limitedCorrected face-normal gradient halo-exchanges that gradient via correctBoundaryConditions.
 template class Processor<Tensor>;
-template class Processor<ad::Scalar>;
-template class Processor<ad::Vec3>;
-template class Processor<ad::Tensor>;
+#endif
+#if NEON_INSTANTIATE_ACTIVE
+template class Processor<ad::instantiation::Scalar>;
+template class Processor<ad::instantiation::Vec3>;
+template class Processor<ad::instantiation::Tensor>;
+#endif
 }

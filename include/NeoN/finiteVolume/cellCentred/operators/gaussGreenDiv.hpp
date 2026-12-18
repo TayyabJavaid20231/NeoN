@@ -80,12 +80,14 @@ private:
 extern template class GaussGreenDiv<scalar>;
 extern template class GaussGreenDiv<Vec3>;
 extern template class GaussGreenDiv<Vec3, scalar>;
+#if NEON_BUILD_DEFAULT_AD
 extern template class GaussGreenDiv<ad::Scalar>;
 extern template class GaussGreenDiv<ad::Vec3>;
 extern template class GaussGreenDiv<ad::Vec3, ad::Scalar>;
 extern template class GaussGreenDiv<ad::Scalar, ad::Scalar, ad::Scalar>;
 extern template class GaussGreenDiv<ad::Vec3, ad::Vec3, ad::Scalar>;
 extern template class GaussGreenDiv<ad::Vec3, ad::Scalar, ad::Scalar>;
+#endif
 
 /* @brief Adds the explicit (deferred) divergence correction of a corrected interpolation scheme
  * to the linear-system rhs. Shared with the fused div-laplacian operator so both implicit div

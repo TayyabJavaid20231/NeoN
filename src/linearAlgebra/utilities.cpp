@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+#include "ad/instantiationTypes.hpp"
 #include "NeoN/core/macros.hpp"
 #include "NeoN/core/parallelAlgorithms.hpp"
 #include "NeoN/core/containerFreeFunctions.hpp"
@@ -12,6 +13,7 @@
 namespace NeoN::la
 {
 
+#if NEON_INSTANTIATE_PASSIVE
 Vector<localIdx> unpackColIdx(
     const Vector<localIdx>& in,
     const Vector<localIdx>& unpackedRowOffs,
@@ -46,6 +48,7 @@ Vector<localIdx> unpackColIdx(
 
     return out;
 }
+#endif
 
 template<typename T>
 Vector<T> unpackVecValues(const Vector<Vec3T<T>>& in)
@@ -100,6 +103,7 @@ Vector<T> unpackMtxValues(
     return out;
 }
 
+#if NEON_INSTANTIATE_PASSIVE
 Vector<localIdx> unpackRowOffs(const Vector<localIdx>& in)
 {
     const auto exec = in.exec();
@@ -129,6 +133,7 @@ Vector<localIdx> unpackRowOffs(const Vector<localIdx>& in)
     );
     return ret;
 }
+#endif
 
 
 template<typename T>
@@ -151,15 +156,19 @@ void packVecValues(const Vector<T>& in, Vector<Vec3T<T>>& out)
     );
 }
 
+#if NEON_INSTANTIATE_PASSIVE
 Vector<scalar> unpackVecValues(const Vector<Vec3>& in) { return unpackVecValues<scalar>(in); }
 void packVecValues(const Vector<scalar>& in, Vector<Vec3>& out) { packVecValues<scalar>(in, out); }
 Vector<scalar> unpackMtxValues(const Vector<Vec3>& in, const Vector<localIdx>& rows, const Vector<localIdx>& unpackedRows)
 {
     return unpackMtxValues<scalar>(in, rows, unpackedRows);
 }
-template Vector<ad::Scalar> unpackVecValues(const Vector<ad::Vec3>&);
-template void packVecValues(const Vector<ad::Scalar>&, Vector<ad::Vec3>&);
-template Vector<ad::Scalar> unpackMtxValues(const Vector<ad::Vec3>&, const Vector<localIdx>&, const Vector<localIdx>&);
+#endif
+#if NEON_INSTANTIATE_ACTIVE
+template Vector<ad::instantiation::Scalar> unpackVecValues(const Vector<ad::instantiation::Vec3>&);
+template void packVecValues(const Vector<ad::instantiation::Scalar>&, Vector<ad::instantiation::Vec3>&);
+template Vector<ad::instantiation::Scalar> unpackMtxValues(const Vector<ad::instantiation::Vec3>&, const Vector<localIdx>&, const Vector<localIdx>&);
+#endif
 
 template<typename MatrixType, typename ValueType>
 void computeResidual(
@@ -191,6 +200,7 @@ void computeResidual(
     );
 }
 
+#if NEON_INSTANTIATE_PASSIVE
 template void computeResidual<
     CSRMatrix<scalar, localIdx>,
     scalar>(const CSRMatrix<scalar, localIdx>&, const Vector<scalar>&, const Vector<scalar>&, Vector<scalar>&);
@@ -201,13 +211,17 @@ template void computeResidual<
 
 template void computeResidual<CSRMatrix<Vec3, localIdx>, Vec3>(
     const CSRMatrix<Vec3, localIdx>&, const Vector<Vec3>&, const Vector<Vec3>&, Vector<Vec3>&);
-template void computeResidual<CSRMatrix<ad::Scalar, localIdx>, ad::Scalar>(
-    const CSRMatrix<ad::Scalar, localIdx>&, const Vector<ad::Scalar>&, const Vector<ad::Scalar>&, Vector<ad::Scalar>&);
-template void computeResidual<CSRMatrix<ad::Scalar, localIdx>, ad::Vec3>(
-    const CSRMatrix<ad::Scalar, localIdx>&, const Vector<ad::Vec3>&, const Vector<ad::Vec3>&, Vector<ad::Vec3>&);
-template void computeResidual<CSRMatrix<ad::Vec3, localIdx>, ad::Vec3>(
-    const CSRMatrix<ad::Vec3, localIdx>&, const Vector<ad::Vec3>&, const Vector<ad::Vec3>&, Vector<ad::Vec3>&);
+#endif
+#if NEON_INSTANTIATE_ACTIVE
+template void computeResidual<CSRMatrix<ad::instantiation::Scalar, localIdx>, ad::instantiation::Scalar>(
+    const CSRMatrix<ad::instantiation::Scalar, localIdx>&, const Vector<ad::instantiation::Scalar>&, const Vector<ad::instantiation::Scalar>&, Vector<ad::instantiation::Scalar>&);
+template void computeResidual<CSRMatrix<ad::instantiation::Scalar, localIdx>, ad::instantiation::Vec3>(
+    const CSRMatrix<ad::instantiation::Scalar, localIdx>&, const Vector<ad::instantiation::Vec3>&, const Vector<ad::instantiation::Vec3>&, Vector<ad::instantiation::Vec3>&);
+template void computeResidual<CSRMatrix<ad::instantiation::Vec3, localIdx>, ad::instantiation::Vec3>(
+    const CSRMatrix<ad::instantiation::Vec3, localIdx>&, const Vector<ad::instantiation::Vec3>&, const Vector<ad::instantiation::Vec3>&, Vector<ad::instantiation::Vec3>&);
+#endif
 
+#if NEON_INSTANTIATE_PASSIVE
 template<typename IndexType>
 Vector<IndexType> rowsToRowOffs(const Vector<IndexType>& rows)
 {
@@ -248,5 +262,6 @@ Vector<IndexType> rowsToRowOffs(const Vector<IndexType>& rows)
     template Vector<TYPENAME> rowsToRowOffs<TYPENAME>(const Vector<TYPENAME>&)
 
 NN_FOR_ALL_INTEGER_TYPES(NN_INSTANTIATE_ROWS_TO_ROW_OFFS);
+#endif
 
 }

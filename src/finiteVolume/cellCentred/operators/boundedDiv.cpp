@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+#include "ad/instantiationTypes.hpp"
 #include "NeoN/finiteVolume/cellCentred/operators/boundedDiv.hpp"
 #include "NeoN/core/parallelAlgorithms.hpp"
 #include "NeoN/core/primitives/traits.hpp"
@@ -318,16 +319,21 @@ void applyBoundedDivDiagonal(
     applyBoundedDiagProcBoundary<FieldValueType, AssemblyType>(ls, faceFlux, mesh, scaling);
 }
 
+#if NEON_INSTANTIATE_PASSIVE
 template class BoundedDiv<scalar>;
 template class BoundedDiv<Vec3>;
 template class BoundedDiv<Vec3, scalar>;
-template class BoundedDiv<ad::Scalar>;
-template class BoundedDiv<ad::Vec3>;
-template class BoundedDiv<ad::Vec3, ad::Scalar>;
-template class BoundedDiv<ad::Scalar, ad::Scalar, ad::Scalar>;
-template class BoundedDiv<ad::Vec3, ad::Vec3, ad::Scalar>;
-template class BoundedDiv<ad::Vec3, ad::Scalar, ad::Scalar>;
+#endif
+#if NEON_INSTANTIATE_ACTIVE
+template class BoundedDiv<ad::instantiation::Scalar>;
+template class BoundedDiv<ad::instantiation::Vec3>;
+template class BoundedDiv<ad::instantiation::Vec3, ad::instantiation::Scalar>;
+template class BoundedDiv<ad::instantiation::Scalar, ad::instantiation::Scalar, ad::instantiation::Scalar>;
+template class BoundedDiv<ad::instantiation::Vec3, ad::instantiation::Vec3, ad::instantiation::Scalar>;
+template class BoundedDiv<ad::instantiation::Vec3, ad::instantiation::Scalar, ad::instantiation::Scalar>;
+#endif
 
+#if NEON_INSTANTIATE_PASSIVE
 template void applyBoundedDivDiagonal<scalar, scalar>(
     la::LinearSystem<scalar, scalar>&,
     const SurfaceField<scalar>&,
@@ -346,5 +352,6 @@ template void applyBoundedDivDiagonal<Vec3, scalar>(
     const UnstructuredMesh&,
     const dsl::CoeffFor<Vec3>
 );
+#endif
 
 } // namespace NeoN::finiteVolume::cellCentred

@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+#include "ad/instantiationTypes.hpp"
 #include <memory>
 
 #include "NeoN/finiteVolume/cellCentred/faceNormalGradient/uncorrected.hpp"
@@ -79,12 +80,16 @@ void computeFaceNormalGrad(
     template void computeFaceNormalGrad<                                                           \
         TYPENAME>(const VolumeField<TYPENAME>&, const std::shared_ptr<GeometryScheme>, SurfaceField<TYPENAME>&)
 
+#if NEON_INSTANTIATE_PASSIVE
 NF_DECLARE_COMPUTE_IMP_FNG(scalar);
 NF_DECLARE_COMPUTE_IMP_FNG(Vec3);
+#endif
 
-NF_DECLARE_COMPUTE_IMP_FNG(ad::Scalar);
-template class Uncorrected<ad::Scalar>;
-NF_DECLARE_COMPUTE_IMP_FNG(ad::Vec3);
-template class Uncorrected<ad::Vec3>;
+#if NEON_INSTANTIATE_ACTIVE
+NF_DECLARE_COMPUTE_IMP_FNG(ad::instantiation::Scalar);
+template class Uncorrected<ad::instantiation::Scalar>;
+NF_DECLARE_COMPUTE_IMP_FNG(ad::instantiation::Vec3);
+template class Uncorrected<ad::instantiation::Vec3>;
+#endif
 
 } // namespace NeoN

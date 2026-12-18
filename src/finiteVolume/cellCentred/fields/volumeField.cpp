@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+#include "ad/instantiationTypes.hpp"
 #include "NeoN/core/vector/vectorFreeFunctions.hpp"
 #include "NeoN/core/macros.hpp"
 #include "NeoN/core/executor/executor.hpp"
@@ -133,11 +134,15 @@ void VolumeField<ValueType>::correctBoundaryConditions(const BoundaryContext& ct
 
 #define NN_DECLARE_FIELD(TYPENAME) template class VolumeField<TYPENAME>
 
+#if NEON_INSTANTIATE_PASSIVE
 NN_FOR_ALL_VALUE_TYPES(NN_DECLARE_FIELD);
+#endif
 
-NN_DECLARE_FIELD(ad::Scalar);
-NN_DECLARE_FIELD(ad::Vec3);
-NN_DECLARE_FIELD(ad::Tensor);
-NN_DECLARE_FIELD(ad::SymmTensor);
+#if NEON_INSTANTIATE_ACTIVE
+NN_DECLARE_FIELD(ad::instantiation::Scalar);
+NN_DECLARE_FIELD(ad::instantiation::Vec3);
+NN_DECLARE_FIELD(ad::instantiation::Tensor);
+NN_DECLARE_FIELD(ad::instantiation::SymmTensor);
+#endif
 
 }

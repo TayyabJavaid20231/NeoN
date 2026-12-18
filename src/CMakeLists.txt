@@ -5,15 +5,27 @@
 add_library(NeoN ${NeoN_LIB_TYPE})
 add_library(NeoN::NeoN ALIAS NeoN) # dummy target
 
-include(GNUInstallDirs)
+set(default_ad_width 0)
+if(NeoN_BUILD_DEFAULT_AD)
+  set(default_ad_width ${NeoN_AD_N_DERIVATIVES})
+endif()
+set(ad_cuda_language OFF)
+if(NeoN_ENABLE_CUDA AND Kokkos_ENABLE_COMPILE_AS_CMAKE_LANGUAGE)
+  set(ad_cuda_language ON)
+endif()
+set_target_properties(
+  NeoN PROPERTIES NeoN_DEFAULT_AD_WIDTH "${default_ad_width}"
+                  NeoN_AD_CUDA_LANGUAGE "${ad_cuda_language}"
+                  EXPORT_PROPERTIES "NeoN_DEFAULT_AD_WIDTH;NeoN_AD_CUDA_LANGUAGE")
+
+target_include_directories(NeoN PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
 set(NeoN_SRCS
+    ${NeoN_AD_SOURCES}
     "core/primitives/vec3.cpp"
     "core/primitives/tensor.cpp"
     "core/primitives/symmTensor.cpp"
     "core/time.cpp"
-    "core/vector/vector.cpp"
-    "core/vector/vectorFreeFunctions.cpp"
     "core/database/database.cpp"
     "core/database/collection.cpp"
     "core/database/document.cpp"
@@ -33,8 +45,6 @@ set(NeoN_SRCS
     "executor/CPUExecutor.cpp"
     "executor/GPUExecutor.cpp"
     "executor/serialExecutor.cpp"
-    "linearAlgebra/utilities.cpp"
-    "linearAlgebra/matrix.cpp"
     "linearAlgebra/ginkgo/ginkgo.cpp"
     "linearAlgebra/ginkgo/ginkgoL1Stop.cpp"
     "linearAlgebra/faceToMatrixAddress.cpp"
@@ -47,29 +57,10 @@ set(NeoN_SRCS
     "finiteVolume/cellCentred/stencil/geometryScheme.cpp"
     "finiteVolume/cellCentred/stencil/basicGeometryScheme.cpp"
     "finiteVolume/cellCentred/stencil/cellToFaceStencil.cpp"
-    "finiteVolume/cellCentred/boundary/boundary.cpp"
     "finiteVolume/cellCentred/boundary/boundaryContext.cpp"
-    "finiteVolume/cellCentred/boundary/surface/processor.cpp"
-    "finiteVolume/cellCentred/boundary/volume/processor.cpp"
-    "finiteVolume/cellCentred/operators/ddtOperator.cpp"
-    "finiteVolume/cellCentred/fields/volumeField.cpp"
-    "finiteVolume/cellCentred/operators/gaussGreenGrad.cpp"
-    "finiteVolume/cellCentred/operators/cellLimitedGrad.cpp"
-    "finiteVolume/cellCentred/operators/gaussGreenDiv.cpp"
-    "finiteVolume/cellCentred/operators/boundedDiv.cpp"
-    "finiteVolume/cellCentred/operators/gaussGreenLaplacian.cpp"
     "finiteVolume/cellCentred/operators/gaussGreenDivLaplacian.cpp"
     "finiteVolume/cellCentred/operators/gaussGreenDdtDivLaplacian.cpp"
-    "finiteVolume/cellCentred/operators/sourceTerm.cpp"
-    "finiteVolume/cellCentred/operators/surfaceIntegrate.cpp"
-    "finiteVolume/cellCentred/interpolation/linear.cpp"
-    "finiteVolume/cellCentred/interpolation/upwind.cpp"
-    "finiteVolume/cellCentred/interpolation/linearUpwind.cpp"
-    "finiteVolume/cellCentred/faceNormalGradient/corrected.cpp"
-    "finiteVolume/cellCentred/faceNormalGradient/limitedCorrected.cpp"
-    "finiteVolume/cellCentred/faceNormalGradient/uncorrected.cpp"
     "finiteVolume/cellCentred/auxiliary/coNum.cpp"
-    "timeIntegration/timeIntegration.cpp"
     "timeIntegration/rungeKutta.cpp")
 
 if(NeoN_WITH_MPI)

@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+#include "ad/instantiationTypes.hpp"
 #include <memory>
 #include <type_traits>
 
@@ -286,18 +287,31 @@ void computeCorrectionTerm(
     template void computeCorrectedFaceNormalGrad<                                                  \
         TYPENAME>(const VolumeField<TYPENAME>&, const std::shared_ptr<GeometryScheme>, SurfaceField<TYPENAME>&)
 
+#if NEON_INSTANTIATE_PASSIVE
 NF_DECLARE_COMPUTE_CORRECTED_FNG(scalar);
 NF_DECLARE_COMPUTE_CORRECTED_FNG(Vec3);
-NF_DECLARE_COMPUTE_CORRECTED_FNG(ad::Scalar);
-NF_DECLARE_COMPUTE_CORRECTED_FNG(ad::Vec3);
+#endif
+#if NEON_INSTANTIATE_ACTIVE
+NF_DECLARE_COMPUTE_CORRECTED_FNG(ad::instantiation::Scalar);
+NF_DECLARE_COMPUTE_CORRECTED_FNG(ad::instantiation::Vec3);
+#endif
 
 #define NF_DECLARE_COMPUTE_CORRECTION_TERM(TYPENAME)                                               \
     template void computeCorrectionTerm<                                                           \
         TYPENAME>(const VolumeField<TYPENAME>&, const std::shared_ptr<GeometryScheme>, SurfaceField<TYPENAME>&)
 
+#if NEON_INSTANTIATE_PASSIVE
 NF_DECLARE_COMPUTE_CORRECTION_TERM(scalar);
 NF_DECLARE_COMPUTE_CORRECTION_TERM(Vec3);
-NF_DECLARE_COMPUTE_CORRECTION_TERM(ad::Scalar);
-NF_DECLARE_COMPUTE_CORRECTION_TERM(ad::Vec3);
+#endif
+#if NEON_INSTANTIATE_ACTIVE
+NF_DECLARE_COMPUTE_CORRECTION_TERM(ad::instantiation::Scalar);
+NF_DECLARE_COMPUTE_CORRECTION_TERM(ad::instantiation::Vec3);
+#endif
+
+#ifdef NEON_APPLICATION_AD_WIDTH
+template class Corrected<ad::instantiation::Scalar>;
+template class Corrected<ad::instantiation::Vec3>;
+#endif
 
 } // namespace NeoN

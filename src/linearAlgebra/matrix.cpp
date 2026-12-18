@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+#include "ad/instantiationTypes.hpp"
 #include "NeoN/core/primitives/vec3.hpp" // for Vec3
 #include "NeoN/ad/scalar.hpp"
 #include "NeoN/ad/vec3.hpp"
@@ -126,6 +127,7 @@ Vector<ValueType> upper(const CSRMatrix<ValueType, IndexType>& mtx)
 }
 
 
+#if NEON_INSTANTIATE_PASSIVE
 void negLUx(
     const CSRMatrix<Vec3, localIdx>& mtx,
     const Vector<Vec3>& a,
@@ -341,6 +343,7 @@ void scaledInverseDiag(
         }
     );
 }
+#endif
 
 #define NN_DECLARE_MATRIX(VALUETYPE, INTEGERTYPE)                                                  \
     template class Matrix<VALUETYPE, la::CsrSparsityPattern<INTEGERTYPE>>;                         \
@@ -348,9 +351,13 @@ void scaledInverseDiag(
     template Vector<VALUETYPE>                                                                     \
     upper<VALUETYPE, INTEGERTYPE>(const CSRMatrix<VALUETYPE, INTEGERTYPE>&)
 
+#if NEON_INSTANTIATE_PASSIVE
 NN_DECLARE_MATRIX(scalar, localIdx);
 NN_DECLARE_MATRIX(Vec3, localIdx);
-NN_DECLARE_MATRIX(ad::Scalar, localIdx);
-NN_DECLARE_MATRIX(ad::Vec3, localIdx);
+#endif
+#if NEON_INSTANTIATE_ACTIVE
+NN_DECLARE_MATRIX(ad::instantiation::Scalar, localIdx);
+NN_DECLARE_MATRIX(ad::instantiation::Vec3, localIdx);
+#endif
 
 }

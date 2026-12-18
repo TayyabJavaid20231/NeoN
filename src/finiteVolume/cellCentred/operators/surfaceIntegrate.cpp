@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+#include "ad/instantiationTypes.hpp"
 #include "NeoN/core/parallelAlgorithms.hpp"
 #include "NeoN/ad/vec3.hpp"
 #include "NeoN/finiteVolume/cellCentred/operators/surfaceIntegrate.hpp"
@@ -67,15 +68,23 @@ void surfaceIntegrate(
         const dsl::CoeffFor<TYPENAME>                                                              \
     )
 
+#if NEON_INSTANTIATE_PASSIVE
 NF_DECLARE_COMPUTE_IMP_INT(scalar);
 NF_DECLARE_COMPUTE_IMP_INT(Vec3);
-NF_DECLARE_COMPUTE_IMP_INT(ad::Scalar);
-NF_DECLARE_COMPUTE_IMP_INT(ad::Vec3);
+#endif
+#if NEON_INSTANTIATE_ACTIVE
+NF_DECLARE_COMPUTE_IMP_INT(ad::instantiation::Scalar);
+NF_DECLARE_COMPUTE_IMP_INT(ad::instantiation::Vec3);
+#endif
 
 // instantiate the template class
+#if NEON_INSTANTIATE_PASSIVE
 template class SurfaceIntegrate<scalar>;
 template class SurfaceIntegrate<Vec3>;
-template class SurfaceIntegrate<ad::Scalar>;
-template class SurfaceIntegrate<ad::Vec3>;
+#endif
+#if NEON_INSTANTIATE_ACTIVE
+template class SurfaceIntegrate<ad::instantiation::Scalar>;
+template class SurfaceIntegrate<ad::instantiation::Vec3>;
+#endif
 
 };

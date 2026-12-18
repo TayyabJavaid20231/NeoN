@@ -127,7 +127,9 @@ private:
 // instantiate the template class
 template class LimitedCorrected<scalar>;
 template class LimitedCorrected<Vec3>;
+#if NEON_BUILD_DEFAULT_AD
 template class LimitedCorrected<ad::Scalar>;
 template class LimitedCorrected<ad::Vec3>;
+#endif
 
 } // namespace NeoN

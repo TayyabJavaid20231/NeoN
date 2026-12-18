@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+#include "ad/instantiationTypes.hpp"
 #include "NeoN/finiteVolume/cellCentred/operators/cellLimitedGrad.hpp"
 #include "NeoN/finiteVolume/cellCentred/boundary.hpp"
 #include "NeoN/finiteVolume/cellCentred/stencil/cellToFaceStencil.hpp"
@@ -169,6 +170,16 @@ scalar cellLimiterRatio(const scalar extrapolate, const scalar maxDelta, const s
  * clips the gradient so cell-to-face extrapolated values stay bounded by the
  * neighbour cell values, then applies the limiter and the operator scaling.
  */
+void computeCellLimitedGrad(
+    const VolumeField<scalar>& phi,
+    const GradOperatorFactory<Vec3>& baseScheme,
+    const GeometryScheme& geometryScheme,
+    const scalar coeff,
+    const dsl::Coeff operatorScaling,
+    Vector<Vec3>& gradPhi
+);
+
+#if NEON_INSTANTIATE_PASSIVE
 void computeCellLimitedGrad(
     const VolumeField<scalar>& phi,
     const GradOperatorFactory<Vec3>& baseScheme,
@@ -354,6 +365,7 @@ void computeCellLimitedGrad(
         "cellLimitedApply"
     );
 }
+#endif
 
 template<typename ComponentType>
 CellLimitedGradT<ComponentType>::CellLimitedGradT(
@@ -743,7 +755,11 @@ void CellLimitedGradT<ComponentType>::gradTensor(
     }
 }
 
+#if NEON_INSTANTIATE_PASSIVE
 template class CellLimitedGradT<scalar>;
-template class CellLimitedGradT<ad::Scalar>;
+#endif
+#if NEON_INSTANTIATE_ACTIVE
+template class CellLimitedGradT<ad::instantiation::Scalar>;
+#endif
 
 } // namespace NeoN::finiteVolume::cellCentred

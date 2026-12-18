@@ -114,6 +114,8 @@ private:
 using GaussGreenGrad = GaussGreenGradT<scalar>;
 
 extern template class GaussGreenGradT<scalar>;
+#if NEON_BUILD_DEFAULT_AD
 extern template class GaussGreenGradT<ad::Scalar>;
+#endif
 
 } // namespace NeoN

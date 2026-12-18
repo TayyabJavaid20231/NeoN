@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+#include "ad/instantiationTypes.hpp"
 #include "NeoN/core/parallelAlgorithms.hpp"
 #include "NeoN/finiteVolume/cellCentred/operators/gaussGreenLaplacian.hpp"
 #include "NeoN/ad/scalar.hpp"   // for the Dual instantiation
@@ -447,8 +448,7 @@ void GaussGreenLaplacian<FieldValueType, AssemblyType, CoeffType>::laplacian(
 {
     if constexpr (
         !std::is_same_v<FieldValueType, ScalarComponentType<FieldValueType>>
-        && !std::is_same_v<FieldValueType, Vec3> && !std::is_same_v<FieldValueType, ad::Scalar>
-        && !std::is_same_v<FieldValueType, ad::Vec3>
+        && !NeoN::detail::isVec3T<FieldValueType>
     )
     {
         NF_ERROR_EXIT("Implicit Gauss Laplacian assembly is not implemented for this field type");
@@ -476,18 +476,23 @@ void GaussGreenLaplacian<FieldValueType, AssemblyType, CoeffType>::laplacian(
 }
 
 
+#if NEON_INSTANTIATE_PASSIVE
 template class GaussGreenLaplacian<scalar>;
 template class GaussGreenLaplacian<Vec3>;
 template class GaussGreenLaplacian<Vec3, scalar>;
+#endif
 
 // Instantiate configured AD types throughout the Laplacian paths.
-template class GaussGreenLaplacian<ad::Scalar, ad::Scalar, scalar>;
-template class GaussGreenLaplacian<ad::Scalar, ad::Scalar, ad::Scalar>;
-template class GaussGreenLaplacian<ad::Vec3, ad::Vec3, scalar>;
-template class GaussGreenLaplacian<ad::Vec3, ad::Scalar, scalar>;
-template class GaussGreenLaplacian<ad::Vec3, ad::Vec3, ad::Scalar>;
-template class GaussGreenLaplacian<ad::Vec3, ad::Scalar, ad::Scalar>;
+#if NEON_INSTANTIATE_ACTIVE
+template class GaussGreenLaplacian<ad::instantiation::Scalar, ad::instantiation::Scalar, scalar>;
+template class GaussGreenLaplacian<ad::instantiation::Scalar, ad::instantiation::Scalar, ad::instantiation::Scalar>;
+template class GaussGreenLaplacian<ad::instantiation::Vec3, ad::instantiation::Vec3, scalar>;
+template class GaussGreenLaplacian<ad::instantiation::Vec3, ad::instantiation::Scalar, scalar>;
+template class GaussGreenLaplacian<ad::instantiation::Vec3, ad::instantiation::Vec3, ad::instantiation::Scalar>;
+template class GaussGreenLaplacian<ad::instantiation::Vec3, ad::instantiation::Scalar, ad::instantiation::Scalar>;
+#endif
 
+#if NEON_INSTANTIATE_PASSIVE
 template void computeLaplacianNonOrthCorrImpl<scalar, scalar, scalar>(
     la::LinearSystem<scalar, scalar>&,
     const SurfaceField<scalar>&,
@@ -509,5 +514,6 @@ template void computeLaplacianNonOrthCorrImpl<Vec3, scalar, scalar>(
     dsl::CoeffFor<Vec3>,
     const FaceNormalGradient<Vec3>&
 );
+#endif
 
 } // namespace NeoN::finiteVolume::cellCentred

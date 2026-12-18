@@ -74,9 +74,9 @@ specialization. Selecting `"Gauss"` at runtime chooses a scheme within that
 typed table. The explicit wrapper creates only the same-type strategy and does
 not require a scalar-matrix strategy.
 
-The derivative capacity is a build setting, `NeoN_AD_N_DERIVATIVES`, defaulting
-to 3 to match the three design variables in `forwardSensitivity.cpp`. For eight
-variables, configure and rebuild:
+The optional default AD build uses `NeoN_AD_N_DERIVATIVES`, which defaults to 3
+to match the three design variables in `forwardSensitivity.cpp`. To change
+the width of that precompiled AD build, configure and rebuild:
 
 ```sh
 cmake -S . -B build -DNeoN_AD_N_DERIVATIVES=8
@@ -89,13 +89,38 @@ registered design variables share the same type. Capacity is an upper bound:
 a case may declare fewer variables, leaving the remaining derivative slots
 zero.
 
-All explicit AD instantiations use this shared alias. Changing the build setting
-updates Vector, VolumeField, interpolation, gradient, boundary, and Laplacian
-instantiations together. A rebuild is necessary because their template
-definitions live in `.cpp` files. Writing a different `Dual<scalar, N>` in an
-application does not add its specializations to the compiled library. The
-standalone example has its own templated solver and can continue to select
-`nAlpha` directly without a NeoN build.
+### Application-selected width
+
+After `find_package(NeoN CONFIG REQUIRED)`, call `neon_enable_ad(mySolver, 8)`
+for an application target that already exists. The helper links NeoN and
+provides `NEON_APPLICATION_AD_WIDTH` to that target. Use that width for both
+the active scalar and the design variable registry.
+
+```cpp
+using D = NeoN::ad::ScalarFor<NEON_APPLICATION_AD_WIDTH>;
+NeoN::ad::DesignVariables<NeoN::scalar, D::nDeriv> variables;
+```
+
+The helper reuses the precompiled AD code when the requested width matches the
+library's default. Otherwise it compiles the active instantiations for the
+requested width into the application build. The same implementation sources
+supply containers, linear algebra, boundary conditions, finite-volume schemes,
+and time integrators. The helper links the AD object files directly so schemes
+used by name are included. Mesh code, executors, sparsity, and the passive
+linear solver backend come from the compiled library.
+
+With `-DNeoN_BUILD_DEFAULT_AD=OFF`, the library ships only the passive
+instantiations. The installed package still ships the sources needed for
+application-selected AD. The existing in-tree AD examples, tests, and Python
+bindings use the default AD build.
+
+`N` remains fixed for the application build. All MPI ranks in a run must use
+the same width and scalar precision because active halo exchange transfers the
+full value. For a CUDA installation that compiles Kokkos using the CMake CUDA
+language, enable CUDA in the application project before calling the helper.
+
+See [applicationWidth](../examples/ad/applicationWidth/README.md) for a complete
+implicit diffusion example, including builds at two widths from one install.
 
 Implicit AD assembly and corrected AD schemes remain unsupported; distributed
 AD and GPU execution have not been verified.

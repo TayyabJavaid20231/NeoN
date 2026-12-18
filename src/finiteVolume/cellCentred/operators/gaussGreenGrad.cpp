@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+#include "ad/instantiationTypes.hpp"
 #include "NeoN/finiteVolume/cellCentred/operators/gaussGreenGrad.hpp"
 #include "NeoN/finiteVolume/cellCentred/interpolation/linear.hpp"
 #include "NeoN/core/containerFreeFunctions.hpp"
@@ -462,7 +463,11 @@ VolumeField<TensorT<ComponentType>> GaussGreenGradT<ComponentType>::gradTensor(
     return gradU;
 }
 
+#if NEON_INSTANTIATE_PASSIVE
 template class GaussGreenGradT<scalar>;
-template class GaussGreenGradT<ad::Scalar>;
+#endif
+#if NEON_INSTANTIATE_ACTIVE
+template class GaussGreenGradT<ad::instantiation::Scalar>;
+#endif
 
 } // namespace NeoN

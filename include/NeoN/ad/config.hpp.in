@@ -4,6 +4,8 @@
 
 #pragma once
 
+#cmakedefine01 NEON_BUILD_DEFAULT_AD
+
 namespace NeoN::ad
 {
 

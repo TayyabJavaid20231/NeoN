@@ -5,6 +5,7 @@
 #pragma once
 
 #include "NeoN/core/input.hpp"
+#include "NeoN/linearAlgebra/forwardSolve.hpp"
 #include "NeoN/core/parallelAlgorithms.hpp"
 #include "NeoN/core/primitives/dual.hpp"
 #include "NeoN/core/runtimeSelectionFactory.hpp"
@@ -205,14 +206,7 @@ public:
             parallelFor(
                 exec_, {0, field.size()},
                 NEON_LAMBDA(const localIdx row) {
-                    scalar value = rhs[row].deriv(slot);
-                    for (localIdx entry = matrix.sparsity.rowOffs[row];
-                         entry < matrix.sparsity.rowOffs[row + 1]; ++entry)
-                    {
-                        value -= matrix.values[entry].deriv(slot)
-                            * x0[matrix.sparsity.colIdxs[entry]];
-                    }
-                    tangentRhs[row] = value;
+                    tangentRhs[row] = detail::forwardRhsAtRow(matrix, rhs, x0, row, slot);
                     xk[row] = output[row].deriv(slot);
                 },
                 "formDualTangentSystem"

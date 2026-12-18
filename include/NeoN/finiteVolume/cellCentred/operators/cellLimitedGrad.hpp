@@ -146,6 +146,8 @@ private:
 
 using CellLimitedGrad = CellLimitedGradT<scalar>;
 extern template class CellLimitedGradT<scalar>;
+#if NEON_BUILD_DEFAULT_AD
 extern template class CellLimitedGradT<ad::Scalar>;
+#endif
 
 } // namespace NeoN::finiteVolume::cellCentred

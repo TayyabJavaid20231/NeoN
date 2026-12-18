@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+#include "ad/instantiationTypes.hpp"
 #include "NeoN/core/primitives/scalar.hpp"
 #include "NeoN/core/primitives/vec3.hpp"
 #include "NeoN/core/macros.hpp"
@@ -264,13 +265,17 @@ template<typename ValueType>
 
 #define NN_VECTOR_CLASS_INSTANTIATION(Type) template class Vector<Type>
 
+#if NEON_INSTANTIATE_PASSIVE
 NN_FOR_ALL_VALUE_TYPES(NN_VECTOR_CLASS_INSTANTIATION);
 NN_FOR_ALL_INTEGER_TYPES(NN_VECTOR_CLASS_INSTANTIATION);
+#endif
 
-NN_VECTOR_CLASS_INSTANTIATION(ad::Scalar);
-NN_VECTOR_CLASS_INSTANTIATION(ad::Vec3);
-NN_VECTOR_CLASS_INSTANTIATION(ad::Tensor);
-NN_VECTOR_CLASS_INSTANTIATION(ad::SymmTensor);
+#if NEON_INSTANTIATE_ACTIVE
+NN_VECTOR_CLASS_INSTANTIATION(ad::instantiation::Scalar);
+NN_VECTOR_CLASS_INSTANTIATION(ad::instantiation::Vec3);
+NN_VECTOR_CLASS_INSTANTIATION(ad::instantiation::Tensor);
+NN_VECTOR_CLASS_INSTANTIATION(ad::instantiation::SymmTensor);
+#endif
 
 // operator instantiation
 #define NN_VECTOR_OPERATOR_INSTANTIATION(Type)                                                     \
@@ -278,11 +283,15 @@ NN_VECTOR_CLASS_INSTANTIATION(ad::SymmTensor);
     template Vector<Type> operator+(Vector<Type> lhs, const Vector<Type>& rhs);                    \
     template Vector<Type> operator-(Vector<Type> lhs, const Vector<Type>& rhs)
 
+#if NEON_INSTANTIATE_PASSIVE
 NN_FOR_ALL_VALUE_TYPES(NN_VECTOR_OPERATOR_INSTANTIATION);
 NN_FOR_ALL_INTEGER_TYPES(NN_VECTOR_OPERATOR_INSTANTIATION);
-NN_VECTOR_OPERATOR_INSTANTIATION(ad::Scalar);
-NN_VECTOR_OPERATOR_INSTANTIATION(ad::Vec3);
-NN_VECTOR_OPERATOR_INSTANTIATION(ad::Tensor);
-NN_VECTOR_OPERATOR_INSTANTIATION(ad::SymmTensor);
+#endif
+#if NEON_INSTANTIATE_ACTIVE
+NN_VECTOR_OPERATOR_INSTANTIATION(ad::instantiation::Scalar);
+NN_VECTOR_OPERATOR_INSTANTIATION(ad::instantiation::Vec3);
+NN_VECTOR_OPERATOR_INSTANTIATION(ad::instantiation::Tensor);
+NN_VECTOR_OPERATOR_INSTANTIATION(ad::instantiation::SymmTensor);
+#endif
 
 } // namespace NeoN

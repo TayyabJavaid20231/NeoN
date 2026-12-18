@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+#include "ad/instantiationTypes.hpp"
 #include <Kokkos_Core.hpp>
 
 #include "NeoN/core/primitives/label.hpp"
@@ -27,7 +28,7 @@ template<typename ValueType>
 void scalarMul(Vector<ValueType>& vect, const scalar value)
     requires requires(ValueType a, scalar b) { a* b; }
 {
-    if constexpr (std::is_same_v<ValueType, Vec3> || std::is_same_v<ValueType, ad::Vec3> || std::is_same_v<ValueType, Tensor> || std::is_same_v<ValueType, SymmTensor> || std::is_same_v<ValueType, ad::Tensor> || std::is_same_v<ValueType, ad::SymmTensor>)
+    if constexpr (!std::is_same_v<ValueType, ScalarComponentType<ValueType>>)
     {
         auto viewA = vect.view();
         parallelFor(
@@ -141,12 +142,16 @@ Vector<T> getComponent(const Vector<Vec3T<T>>& in)
     return out;
 };
 
+#if NEON_INSTANTIATE_PASSIVE
 template Vector<scalar> getComponent<0>(const Vector<Vec3>&);
 template Vector<scalar> getComponent<1>(const Vector<Vec3>&);
 template Vector<scalar> getComponent<2>(const Vector<Vec3>&);
-template Vector<ad::Scalar> getComponent<0>(const Vector<ad::Vec3>&);
-template Vector<ad::Scalar> getComponent<1>(const Vector<ad::Vec3>&);
-template Vector<ad::Scalar> getComponent<2>(const Vector<ad::Vec3>&);
+#endif
+#if NEON_INSTANTIATE_ACTIVE
+template Vector<ad::instantiation::Scalar> getComponent<0>(const Vector<ad::instantiation::Vec3>&);
+template Vector<ad::instantiation::Scalar> getComponent<1>(const Vector<ad::instantiation::Vec3>&);
+template Vector<ad::instantiation::Scalar> getComponent<2>(const Vector<ad::instantiation::Vec3>&);
+#endif
 
 template<unsigned int I, typename T>
 void setComponent(const Vector<T>& in, Vector<Vec3T<T>>& out)
@@ -162,12 +167,16 @@ void setComponent(const Vector<T>& in, Vector<Vec3T<T>>& out)
     );
 };
 
+#if NEON_INSTANTIATE_PASSIVE
 template void setComponent<0>(const Vector<scalar>&, Vector<Vec3>&);
 template void setComponent<1>(const Vector<scalar>&, Vector<Vec3>&);
 template void setComponent<2>(const Vector<scalar>&, Vector<Vec3>&);
-template void setComponent<0>(const Vector<ad::Scalar>&, Vector<ad::Vec3>&);
-template void setComponent<1>(const Vector<ad::Scalar>&, Vector<ad::Vec3>&);
-template void setComponent<2>(const Vector<ad::Scalar>&, Vector<ad::Vec3>&);
+#endif
+#if NEON_INSTANTIATE_ACTIVE
+template void setComponent<0>(const Vector<ad::instantiation::Scalar>&, Vector<ad::instantiation::Vec3>&);
+template void setComponent<1>(const Vector<ad::instantiation::Scalar>&, Vector<ad::instantiation::Vec3>&);
+template void setComponent<2>(const Vector<ad::instantiation::Scalar>&, Vector<ad::instantiation::Vec3>&);
+#endif
 
 template<typename ValueType>
 Vector<ValueType> take(const Vector<ValueType>& in, std::pair<localIdx, localIdx> range)
@@ -199,13 +208,21 @@ Vector<ValueType> take(const Vector<ValueType>& in, std::pair<localIdx, localIdx
     template void mul<Type>(Vector<Type>&, const std::type_identity_t<Type>&);                     \
     template void mul<Type>(Vector<Type>&, const Vector<std::type_identity_t<Type>>&);
 
+#if NEON_INSTANTIATE_PASSIVE
 NN_FOR_ALL_INTEGER_TYPES(NN_VECTOR_OPERATOR_INSTANTIATION);
 NN_VECTOR_OPERATOR_INSTANTIATION(float);
 NN_VECTOR_OPERATOR_INSTANTIATION(double);
+#endif
 
-NN_VECTOR_OPERATOR_INSTANTIATION(ad::Scalar);
+#if NEON_INSTANTIATE_ACTIVE
+NN_VECTOR_OPERATOR_INSTANTIATION(ad::instantiation::Scalar);
+#endif
+#if NEON_INSTANTIATE_PASSIVE
 NN_VECTOR_OPERATOR_INSTANTIATION_VEC3(Vec3);
-NN_VECTOR_OPERATOR_INSTANTIATION_VEC3(ad::Vec3);
+#endif
+#if NEON_INSTANTIATE_ACTIVE
+NN_VECTOR_OPERATOR_INSTANTIATION_VEC3(ad::instantiation::Vec3);
+#endif
 
 // Tensor types support +/-/scalarMul but not element-wise mul(Tensor,Tensor)
 #define NN_VECTOR_OPERATOR_INSTANTIATION_TENSOR(Type)                                              \
@@ -215,11 +232,15 @@ NN_VECTOR_OPERATOR_INSTANTIATION_VEC3(ad::Vec3);
     template void sub<Type>(Vector<Type>&, const std::type_identity_t<Type>&);                     \
     template void sub<Type>(Vector<Type>&, const Vector<std::type_identity_t<Type>>&);
 
+#if NEON_INSTANTIATE_PASSIVE
 NN_VECTOR_OPERATOR_INSTANTIATION_TENSOR(Tensor);
 NN_VECTOR_OPERATOR_INSTANTIATION_TENSOR(SymmTensor);
-NN_VECTOR_OPERATOR_INSTANTIATION_TENSOR(ad::Tensor);
-NN_VECTOR_OPERATOR_INSTANTIATION_TENSOR(ad::SymmTensor);
-template Vector<ad::Tensor> take(const Vector<ad::Tensor>&, std::pair<localIdx, localIdx>);
-template Vector<ad::SymmTensor> take(const Vector<ad::SymmTensor>&, std::pair<localIdx, localIdx>);
+#endif
+#if NEON_INSTANTIATE_ACTIVE
+NN_VECTOR_OPERATOR_INSTANTIATION_TENSOR(ad::instantiation::Tensor);
+NN_VECTOR_OPERATOR_INSTANTIATION_TENSOR(ad::instantiation::SymmTensor);
+template Vector<ad::instantiation::Tensor> take(const Vector<ad::instantiation::Tensor>&, std::pair<localIdx, localIdx>);
+template Vector<ad::instantiation::SymmTensor> take(const Vector<ad::instantiation::SymmTensor>&, std::pair<localIdx, localIdx>);
+#endif
 
 } // namespace NeoN

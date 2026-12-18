@@ -204,7 +204,9 @@ namespace fvcc = finiteVolume::cellCentred;
 
 template class fvcc::LinearUpwind<scalar>;
 template class fvcc::LinearUpwind<Vec3>;
+#if NEON_BUILD_DEFAULT_AD
 template class fvcc::LinearUpwind<ad::Scalar>;
 template class fvcc::LinearUpwind<ad::Vec3>;
+#endif
 
 }

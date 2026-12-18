@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+#include "ad/instantiationTypes.hpp"
 #include <memory>
 
 #include "NeoN/finiteVolume/cellCentred/interpolation/linearUpwind.hpp"
@@ -225,32 +226,45 @@ void computeLinearUpwindCorrection(
     template void computeLinearUpwindCorrection<                                                                                                             \
         TYPENAME>(const VolumeField<TYPENAME>&, const SurfaceField<scalar>&, const SurfaceField<Vec3>&, const SurfaceField<Vec3>&, SurfaceField<TYPENAME>&)
 
+#if NEON_INSTANTIATE_PASSIVE
 NF_DECLARE_COMPUTE_IMP_LINUPW_INT(scalar);
 NF_DECLARE_COMPUTE_IMP_LINUPW_INT(Vec3);
-NF_DECLARE_COMPUTE_IMP_LINUPW_INT(ad::Scalar);
-NF_DECLARE_COMPUTE_IMP_LINUPW_INT(ad::Vec3);
+#endif
+#if NEON_INSTANTIATE_ACTIVE
+NF_DECLARE_COMPUTE_IMP_LINUPW_INT(ad::instantiation::Scalar);
+NF_DECLARE_COMPUTE_IMP_LINUPW_INT(ad::instantiation::Vec3);
+#endif
 
 #define NF_ACTIVE_DECLARE_COMPUTE_IMP_LINUPW_INT(TYPENAME)                                         \
     template void computeLinearUpwindInterpolation<TYPENAME>(                                      \
         const VolumeField<TYPENAME>&,                                                              \
-        const SurfaceField<ad::Scalar>&,                                                           \
+        const SurfaceField<ad::instantiation::Scalar>&,                                            \
         const SurfaceField<Vec3>&,                                                                 \
         const SurfaceField<Vec3>&,                                                                 \
         SurfaceField<TYPENAME>&                                                                    \
     );                                                                                             \
     template void computeLinearUpwindCorrection<TYPENAME>(                                         \
         const VolumeField<TYPENAME>&,                                                              \
-        const SurfaceField<ad::Scalar>&,                                                           \
+        const SurfaceField<ad::instantiation::Scalar>&,                                            \
         const SurfaceField<Vec3>&,                                                                 \
         const SurfaceField<Vec3>&,                                                                 \
         SurfaceField<TYPENAME>&                                                                    \
     )
 
-NF_ACTIVE_DECLARE_COMPUTE_IMP_LINUPW_INT(ad::Scalar);
-NF_ACTIVE_DECLARE_COMPUTE_IMP_LINUPW_INT(ad::Vec3);
+#if NEON_INSTANTIATE_ACTIVE
+NF_ACTIVE_DECLARE_COMPUTE_IMP_LINUPW_INT(ad::instantiation::Scalar);
+NF_ACTIVE_DECLARE_COMPUTE_IMP_LINUPW_INT(ad::instantiation::Vec3);
+#endif
 
 
-template class LinearUpwind<ad::Scalar, ad::Scalar>;
-template class LinearUpwind<ad::Vec3, ad::Scalar>;
+#if NEON_INSTANTIATE_ACTIVE
+template class LinearUpwind<ad::instantiation::Scalar, ad::instantiation::Scalar>;
+template class LinearUpwind<ad::instantiation::Vec3, ad::instantiation::Scalar>;
+#endif
+
+#ifdef NEON_APPLICATION_AD_WIDTH
+template class LinearUpwind<ad::instantiation::Scalar>;
+template class LinearUpwind<ad::instantiation::Vec3>;
+#endif
 
 } // namespace NeoN::finiteVolume::cellCentred

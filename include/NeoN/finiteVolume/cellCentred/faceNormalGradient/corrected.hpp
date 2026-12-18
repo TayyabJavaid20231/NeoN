@@ -90,7 +90,9 @@ private:
 // instantiate the template class
 template class Corrected<scalar>;
 template class Corrected<Vec3>;
+#if NEON_BUILD_DEFAULT_AD
 template class Corrected<ad::Scalar>;
 template class Corrected<ad::Vec3>;
+#endif
 
 } // namespace NeoN

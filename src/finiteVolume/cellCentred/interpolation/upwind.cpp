@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+#include "ad/instantiationTypes.hpp"
 #include <memory>
 
 #include "NeoN/finiteVolume/cellCentred/interpolation/upwind.hpp"
@@ -121,41 +122,60 @@ void computeUpwindInterpolationWeights(
     template void computeUpwindInterpolation<                                                      \
         TYPENAME>(const VolumeField<TYPENAME>&, const SurfaceField<scalar>&, const SurfaceField<scalar>&, SurfaceField<TYPENAME>&)
 
+#if NEON_INSTANTIATE_PASSIVE
 NF_DECLARE_COMPUTE_IMP_UPW_INT(scalar);
 NF_DECLARE_COMPUTE_IMP_UPW_INT(Vec3);
-NF_DECLARE_COMPUTE_IMP_UPW_INT(ad::Scalar);
-NF_DECLARE_COMPUTE_IMP_UPW_INT(ad::Vec3);
+#endif
+#if NEON_INSTANTIATE_ACTIVE
+NF_DECLARE_COMPUTE_IMP_UPW_INT(ad::instantiation::Scalar);
+NF_DECLARE_COMPUTE_IMP_UPW_INT(ad::instantiation::Vec3);
+#endif
 
 #define NF_DECLARE_COMPUTE_IMP_UPW_INT_W(TYPENAME)                                                 \
     template void computeUpwindInterpolationWeights<                                               \
         TYPENAME>(const SurfaceField<scalar>&, const VolumeField<TYPENAME>&, SurfaceField<scalar>&)
 
+#if NEON_INSTANTIATE_PASSIVE
 NF_DECLARE_COMPUTE_IMP_UPW_INT_W(scalar);
 NF_DECLARE_COMPUTE_IMP_UPW_INT_W(Vec3);
-NF_DECLARE_COMPUTE_IMP_UPW_INT_W(ad::Scalar);
-NF_DECLARE_COMPUTE_IMP_UPW_INT_W(ad::Vec3);
+#endif
+#if NEON_INSTANTIATE_ACTIVE
+NF_DECLARE_COMPUTE_IMP_UPW_INT_W(ad::instantiation::Scalar);
+NF_DECLARE_COMPUTE_IMP_UPW_INT_W(ad::instantiation::Vec3);
+#endif
 
 #define NF_ACTIVE_DECLARE_COMPUTE_IMP_UPW_INT(TYPENAME)                                            \
     template void computeUpwindInterpolation<TYPENAME>(                                            \
         const VolumeField<TYPENAME>&,                                                              \
-        const SurfaceField<ad::Scalar>&,                                                           \
+        const SurfaceField<ad::instantiation::Scalar>&,                                            \
         const SurfaceField<scalar>&,                                                               \
         SurfaceField<TYPENAME>&                                                                    \
     )
 
-NF_ACTIVE_DECLARE_COMPUTE_IMP_UPW_INT(ad::Scalar);
-NF_ACTIVE_DECLARE_COMPUTE_IMP_UPW_INT(ad::Vec3);
+#if NEON_INSTANTIATE_ACTIVE
+NF_ACTIVE_DECLARE_COMPUTE_IMP_UPW_INT(ad::instantiation::Scalar);
+NF_ACTIVE_DECLARE_COMPUTE_IMP_UPW_INT(ad::instantiation::Vec3);
+#endif
 
 #define NF_ACTIVE_DECLARE_COMPUTE_IMP_UPW_INT_W(TYPENAME)                                          \
     template void computeUpwindInterpolationWeights<TYPENAME>(                                     \
-        const SurfaceField<ad::Scalar>&, const VolumeField<TYPENAME>&, SurfaceField<scalar>&       \
+        const SurfaceField<ad::instantiation::Scalar>&, const VolumeField<TYPENAME>&, SurfaceField<scalar>&       \
     )
 
-NF_ACTIVE_DECLARE_COMPUTE_IMP_UPW_INT_W(ad::Scalar);
-NF_ACTIVE_DECLARE_COMPUTE_IMP_UPW_INT_W(ad::Vec3);
+#if NEON_INSTANTIATE_ACTIVE
+NF_ACTIVE_DECLARE_COMPUTE_IMP_UPW_INT_W(ad::instantiation::Scalar);
+NF_ACTIVE_DECLARE_COMPUTE_IMP_UPW_INT_W(ad::instantiation::Vec3);
+#endif
 
 
-template class Upwind<ad::Scalar, ad::Scalar>;
-template class Upwind<ad::Vec3, ad::Scalar>;
+#if NEON_INSTANTIATE_ACTIVE
+template class Upwind<ad::instantiation::Scalar, ad::instantiation::Scalar>;
+template class Upwind<ad::instantiation::Vec3, ad::instantiation::Scalar>;
+#endif
+
+#ifdef NEON_APPLICATION_AD_WIDTH
+template class Upwind<ad::instantiation::Scalar>;
+template class Upwind<ad::instantiation::Vec3>;
+#endif
 
 } // namespace NeoN

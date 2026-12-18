@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+#include "ad/instantiationTypes.hpp"
 #include <memory>
 #include <type_traits>
 
@@ -251,10 +252,14 @@ void computeLimitedCorrectedFaceNormalGrad(
     template void computeLimitedCorrectedFaceNormalGrad<                                           \
         TYPENAME>(const VolumeField<TYPENAME>&, const std::shared_ptr<GeometryScheme>, scalar, SurfaceField<TYPENAME>&)
 
+#if NEON_INSTANTIATE_PASSIVE
 NF_DECLARE_COMPUTE_LIMITED_CORRECTED_FNG(scalar);
 NF_DECLARE_COMPUTE_LIMITED_CORRECTED_FNG(Vec3);
-NF_DECLARE_COMPUTE_LIMITED_CORRECTED_FNG(ad::Scalar);
-NF_DECLARE_COMPUTE_LIMITED_CORRECTED_FNG(ad::Vec3);
+#endif
+#if NEON_INSTANTIATE_ACTIVE
+NF_DECLARE_COMPUTE_LIMITED_CORRECTED_FNG(ad::instantiation::Scalar);
+NF_DECLARE_COMPUTE_LIMITED_CORRECTED_FNG(ad::instantiation::Vec3);
+#endif
 
 template<typename ValueType>
 void computeLimitedCorrectionTerm(
@@ -371,9 +376,18 @@ void computeLimitedCorrectionTerm(
     template void computeLimitedCorrectionTerm<                                                    \
         TYPENAME>(const VolumeField<TYPENAME>&, const std::shared_ptr<GeometryScheme>, scalar, SurfaceField<TYPENAME>&)
 
+#if NEON_INSTANTIATE_PASSIVE
 NF_DECLARE_COMPUTE_LIMITED_CORRECTION_TERM(scalar);
 NF_DECLARE_COMPUTE_LIMITED_CORRECTION_TERM(Vec3);
-NF_DECLARE_COMPUTE_LIMITED_CORRECTION_TERM(ad::Scalar);
-NF_DECLARE_COMPUTE_LIMITED_CORRECTION_TERM(ad::Vec3);
+#endif
+#if NEON_INSTANTIATE_ACTIVE
+NF_DECLARE_COMPUTE_LIMITED_CORRECTION_TERM(ad::instantiation::Scalar);
+NF_DECLARE_COMPUTE_LIMITED_CORRECTION_TERM(ad::instantiation::Vec3);
+#endif
+
+#ifdef NEON_APPLICATION_AD_WIDTH
+template class LimitedCorrected<ad::instantiation::Scalar>;
+template class LimitedCorrected<ad::instantiation::Vec3>;
+#endif
 
 } // namespace NeoN

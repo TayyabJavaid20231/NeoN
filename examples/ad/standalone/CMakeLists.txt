@@ -2,14 +2,13 @@
 #
 # SPDX-License-Identifier: Unlicense
 
-add_executable(forwardSensitivity_withGGL EXCLUDE_FROM_ALL forwardSensitivity_withGGL.cpp)
-target_link_libraries(forwardSensitivity_withGGL PRIVATE NeoN::NeoN NeoN_warnings NeoN_options)
-
-add_executable(forwardSensitivity_withDualGGL EXCLUDE_FROM_ALL forwardSensitivity_withDualGGL.cpp)
-target_link_libraries(forwardSensitivity_withDualGGL PRIVATE NeoN::NeoN NeoN_warnings NeoN_options)
-
-add_executable(forwardSensitivity_Implicit EXCLUDE_FROM_ALL forwardSensitivity_Implicit.cpp)
-target_link_libraries(forwardSensitivity_Implicit PRIVATE NeoN::NeoN NeoN_warnings NeoN_options)
+foreach(example IN ITEMS forwardSensitivity_withGGL forwardSensitivity_withDualGGL
+                         forwardSensitivity_Implicit)
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${example}.cpp")
+    add_executable(${example} EXCLUDE_FROM_ALL "${example}.cpp")
+    target_link_libraries(${example} PRIVATE NeoN::NeoN NeoN_warnings NeoN_options)
+  endif()
+endforeach()
 
 add_executable(AD_Heat_Diffusion_Implicit EXCLUDE_FROM_ALL AD_2D_Diffusion/AD_Heat_Diffusion_Implicit.cpp)
 target_link_libraries(AD_Heat_Diffusion_Implicit PRIVATE NeoN::NeoN NeoN_warnings NeoN_options)
